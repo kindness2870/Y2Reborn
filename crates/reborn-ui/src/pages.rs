@@ -1102,8 +1102,7 @@ fn system(ui: &Ui, m: &AppModel) -> Page {
             "storage",
             free_text(&s.storage.internal).unwrap_or_default(),
         ),
-        // Software Update is System's sub-page (9.2.10); "update" opens System.
-        row("Software Update", "software_update", update_summary(m)),
+        // Fork: no Software Update; an official update would replace this build.
         row("About", "about", short_version(reborn_core::VERSION)),
         row("Reset & Maintenance", "maintenance", ""),
         row(
@@ -1487,7 +1486,6 @@ pub(crate) const BT_CODECS: &str = "codecs";
 /// it reads in older versions): Customize's pages and pickers, System's Software Update.
 pub(crate) fn sub_page(key: &str) -> Option<(Screen, String)> {
     match key {
-        "software_update" => Some((Screen::Update, SOFTWARE_UPDATE.into())),
         "bt_codecs" => Some((Screen::Bluetooth, BT_CODECS.into())),
         _ => crate::customize::opens(key).map(|filter| (Screen::Customize, filter)),
     }
@@ -1496,9 +1494,8 @@ pub(crate) fn sub_page(key: &str) -> Option<(Screen, String)> {
 /// Settings > System: the player itself (owner, 9.2.10: About & Updates grew Error Reports, the
 /// version and a reset; the clock sat in Display).
 fn system_menu(ui: &Ui, m: &AppModel) -> Page {
-    let mut rows =
-        vec![row("Software Update", "software_update", update_summary(m))
-            .with_kind(RowKind::Chevron)];
+    // Fork: no Software Update row; an official update would replace this build.
+    let mut rows: Vec<Item> = Vec::new();
     // The player's Bluetooth name (#217), when the platform tells it: Settings v2 took it out of
     // About, where nobody looked for it.
     if let Some(name) = &ui.bluetooth.name {

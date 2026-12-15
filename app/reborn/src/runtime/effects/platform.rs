@@ -4,6 +4,16 @@ use crate::*;
 impl Runtime {
     /// `Effect::Platform`.
     pub(crate) fn on_platform(&mut self, task: reborn_core::PlatformTask) -> Result<(), String> {
+        // Fork: this build never checks for, downloads or installs an official update, which
+        // would replace it with the original Reborn.
+        if matches!(
+            task,
+            reborn_core::PlatformTask::UpdateCheck
+                | reborn_core::PlatformTask::UpdateStage(_)
+                | reborn_core::PlatformTask::UpdateApply
+        ) {
+            return Ok(());
+        }
         if task == reborn_core::PlatformTask::SleepRequest
             && !matches!(
                 self.model.playback,

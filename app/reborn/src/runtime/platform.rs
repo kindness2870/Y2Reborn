@@ -39,6 +39,10 @@ impl Runtime {
     /// Notifications on (Y2Reborn #97); the version is kept, so a restart does not say it again.
     fn announce_update(&mut self) {
         use crate::UpdateNotice::{Record, Show};
+        // Fork: no update notices; this build does not take official updates.
+        if FORK_NO_UPDATES {
+            return;
+        }
         let notice = crate::update_notice(
             &self.model.settings,
             &self.model.platform.snapshot.update.phase,
@@ -477,3 +481,6 @@ impl Runtime {
         self.dirty.mark_render();
     }
 }
+
+/// Fork: official software updates are switched off in this build.
+const FORK_NO_UPDATES: bool = true;

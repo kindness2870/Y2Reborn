@@ -1258,19 +1258,14 @@ fn diagnostics_is_the_only_technical_subtree_and_lives_under_system() {
 }
 
 #[test]
-fn the_service_menu_opens_software_update_and_shows_the_short_version() {
-    let mut ui = radios();
-    let mut m = app(Screen::SettingsSystem);
+fn the_service_menu_has_no_software_update_and_shows_the_short_version() {
+    // Fork: no Software Update anywhere; an official update would replace this build.
+    let ui = radios();
+    let m = app(Screen::SettingsSystem);
     let rows = ui.rows(&m, &m.library.tracks);
-    let label = |label: &str| rows.iter().position(|r| r.label == label).unwrap();
-    let about = rows[label("About")].secondary.clone();
-    m.navigation.focus = label("Software Update");
-    ui.model_action(&mut m, Action::Select);
-    assert_eq!(
-        (m.screen, m.navigation.filter.as_str()),
-        (Screen::Update, pages::SOFTWARE_UPDATE)
-    );
-    assert_eq!(about, pages::short_version(reborn_core::VERSION));
+    assert!(!rows.iter().any(|r| r.label == "Software Update"));
+    let about = rows.iter().find(|r| r.label == "About").unwrap();
+    assert_eq!(about.secondary, pages::short_version(reborn_core::VERSION));
 }
 
 #[test]
@@ -2166,7 +2161,6 @@ fn settings_has_eight_places_and_each_setting_has_one_home() {
     assert_eq!(
         keys(&ui, &m),
         [
-            "software_update",
             "device_name",
             "date_time",
             "maintenance",
@@ -2659,7 +2653,7 @@ fn system_names_the_player_and_renames_it_with_the_keyboard() {
     ui.bluetooth.name = Some("Y2Linux".into());
     assert_eq!(
         labels(&ui, &m)[..2],
-        ["Software Update".to_owned(), "Name".to_owned()]
+        ["Name".to_owned(), "Date & Time".to_owned()]
     );
     assert_eq!(row(&ui, &m, "device_name").secondary, "Y2Linux");
     select_key(&mut ui, &mut m, "device_name");
