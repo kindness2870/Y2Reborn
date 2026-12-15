@@ -946,6 +946,9 @@ pub struct Settings {
     /// A tick of the vibration motor on each button press (#28).
     #[serde(default)]
     pub haptics: Haptics,
+    /// A tick of the vibration motor on each wheel step through a list (fork).
+    #[serde(default)]
+    pub wheel_haptics: WheelHaptics,
     /// A click on each wheel step while no music plays, through the headphones or the speaker (#67, #77).
     #[serde(default)]
     pub wheel_click: WheelClick,
@@ -1264,6 +1267,26 @@ impl Haptics {
         }
     }
 }
+/// The vibration motor's tick on each wheel step through a list (fork). Off until chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum WheelHaptics {
+    #[default]
+    Off,
+    Light,
+    Medium,
+    Hard,
+}
+impl WheelHaptics {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Light => "Light",
+            Self::Medium => "Medium",
+            Self::Hard => "Hard",
+        }
+    }
+}
 /// The click on each wheel step (#67) while no music plays (#77: never over it), on the
 /// headphones or the speaker, opened for the clicks when no song holds them; never on Bluetooth
 /// (its delay would part the click from the step). Off until chosen. On keeps 9.2.4's name `when_paused`, so 9.2.4
@@ -1345,6 +1368,7 @@ impl Default for Settings {
             screen_off_buttons: ScreenOffButtons::Buttons,
             buttons: Default::default(),
             haptics: Haptics::Off,
+            wheel_haptics: WheelHaptics::Off,
             wheel_click: WheelClick::Off,
             speaker: true,
             audiobooks_on_home: true,
@@ -1706,6 +1730,7 @@ pub enum Effect {
     /// Fast Scrolling's settings, saved at once (the sliders move them live).
     SetFastScroll(FastScroll),
     SetHaptics(Haptics),
+    SetWheelHaptics(WheelHaptics),
     SetWheelClick(WheelClick),
     SetSpeaker(bool),
     /// Play the audiobook with this key.

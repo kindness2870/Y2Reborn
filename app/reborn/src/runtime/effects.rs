@@ -353,6 +353,10 @@ impl Runtime {
                 self.model.settings.haptics = strength;
                 self.checkpoint();
             }
+            Effect::SetWheelHaptics(strength) => {
+                self.model.settings.wheel_haptics = strength;
+                self.checkpoint();
+            }
             Effect::SetWheelClick(when) => {
                 self.model.settings.wheel_click = when;
                 self.checkpoint();

@@ -16,11 +16,13 @@ impl Ui {
         if menu {
             self.adjusting_brightness = false;
             Self::open_modal(m, Modal::QuickMenu);
-            // On Brightness, the control people come for (#85); Power Off is never first.
+            // On Power Off (fork: the owner's choice over #85's Brightness); Brightness while
+            // Power Off cannot be chosen (the platform is busy), else the first row.
             let rows = self.quick_menu_rows(m);
             m.navigation.modal_focus = rows
                 .iter()
-                .position(|r| r.key == "quick:brightness")
+                .position(|r| r.key == "quick:power_off" && r.enabled)
+                .or_else(|| rows.iter().position(|r| r.key == "quick:brightness"))
                 .unwrap_or(0);
         }
         let ring = if menu {

@@ -9,11 +9,14 @@ use crate::pages::{row, Page};
 use crate::{RowKind, Ui};
 use reborn_core::{
     AlbumOrder, AlbumView, AppModel, ArtistAlbums, ArtistsList, Effect, Haptics, WheelClick,
-    WrapAround,
+    WheelHaptics, WrapAround,
 };
 
 /// The navigation filters of Customize's pages.
 pub(crate) const BROWSING: &str = "browsing";
+/// Haptics' page (fork): the buttons' tick and the wheel's, as Buttons & Wheel holds six rows.
+pub(crate) const HAPTICS: &str = "haptics";
+const HAPTICS_OPEN: &str = "customize:haptics";
 /// Buttons' filter before Beta 9.3.29 (Wheel & Buttons): a saved session still opens it.
 pub(crate) const WHEEL: &str = "wheel";
 /// A picker's filter, and its rows' keys: "choose:<setting>", "set:<setting>:<index>".
@@ -33,6 +36,11 @@ pub(crate) fn page(ui: &Ui, m: &AppModel) -> Page {
         return crate::fast_scrolling::rows(m);
     }
     let rows = match filter {
+        HAPTICS => vec![
+            row("Buttons", "choose:haptics", current(m, "haptics")).with_kind(RowKind::Chevron),
+            row("Wheel", "choose:wheel_haptics", current(m, "wheel_haptics"))
+                .with_kind(RowKind::Chevron),
+        ],
         BROWSING => vec![
             row("Cover Flow", "album_view", "").with_kind(RowKind::Toggle(
                 m.settings.album_view == AlbumView::CoverFlow,
@@ -79,7 +87,7 @@ pub(crate) fn page(ui: &Ui, m: &AppModel) -> Page {
             .with_kind(RowKind::Chevron),
             row("Wheel Click", "wheel_click", "")
                 .with_kind(RowKind::Toggle(m.settings.wheel_click == WheelClick::On)),
-            row("Haptics", "choose:haptics", current(m, "haptics")).with_kind(RowKind::Chevron),
+            row("Haptics", HAPTICS_OPEN, haptics_summary(m)).with_kind(RowKind::Chevron),
             row(
                 "Lists Wrap Around",
                 "choose:wrap_around",
@@ -98,6 +106,7 @@ pub(crate) fn title(filter: &str) -> String {
     }
     match filter {
         BROWSING => "Browsing",
+        HAPTICS => "Haptics",
         crate::fast_scrolling::FAST_SCROLLING => "Fast Scrolling",
         f => f
             .strip_prefix(CHOOSE)
@@ -118,6 +127,16 @@ pub(crate) fn default_name(key: &str) -> Option<&'static str> {
             current(&d, setting)
         }
     })
+}
+
+/// The value on Buttons & Wheel's Haptics row (fork): Off while neither ticks.
+fn haptics_summary(m: &AppModel) -> &'static str {
+    let s = &m.settings;
+    if s.haptics == Haptics::Off && s.wheel_haptics == WheelHaptics::Off {
+        "Off"
+    } else {
+        "On"
+    }
 }
 
 fn sort_albums(order: AlbumOrder) -> &'static str {
@@ -214,6 +233,33 @@ fn choices(m: &AppModel, setting: &str) -> Option<(&'static str, Vec<Choice>)> {
                 ),
             ]
             .map(|(v, name, meaning)| choice(name, meaning, s.haptics == v, Effect::SetHaptics(v)))
+            .into(),
+        ),
+        "wheel_haptics" => (
+            "Wheel Haptics",
+            [
+                (WheelHaptics::Off, "No buzz as the wheel turns."),
+                (
+                    WheelHaptics::Light,
+                    "A light tick on each step through a list.",
+                ),
+                (
+                    WheelHaptics::Medium,
+                    "A medium tick on each step through a list.",
+                ),
+                (
+                    WheelHaptics::Hard,
+                    "A firm tick on each step through a list.",
+                ),
+            ]
+            .map(|(v, meaning)| {
+                choice(
+                    v.label(),
+                    meaning,
+                    s.wheel_haptics == v,
+                    Effect::SetWheelHaptics(v),
+                )
+            })
             .into(),
         ),
         _ => return None,

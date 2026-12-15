@@ -1479,7 +1479,7 @@ fn the_quick_menu_switches_radios_sets_brightness_and_turns_off() {
             "quick:power_off"
         ]
     );
-    assert_eq!(m.navigation.modal_focus, 2, "it opens on Brightness");
+    assert_eq!(m.navigation.modal_focus, 5, "it opens on Power Off");
     assert_eq!(row("quick:brightness").secondary, "60%");
     assert_eq!(row("quick:wifi").secondary, "Home");
     assert_eq!(row("quick:bluetooth").secondary, "AirPods Pro");
@@ -2057,13 +2057,25 @@ fn settings_has_eight_places_and_each_setting_has_one_home() {
         select_key(&mut ui, &mut m, "wheel_click"),
         Effect::SetWheelClick(reborn_core::WheelClick::On)
     );
-    // #28: Off by default.
+    // #28: Off by default; Haptics is a page of its own (fork) with the buttons' and the wheel's.
+    assert_eq!(row(&ui, &m, "customize:haptics").secondary, "Off");
+    select_key(&mut ui, &mut m, "customize:haptics");
+    assert_eq!(labels(&ui, &m), ["Buttons", "Wheel"]);
     assert_eq!(row(&ui, &m, "choose:haptics").secondary, "Off");
     select_key(&mut ui, &mut m, "choose:haptics");
     assert_eq!(
         select_key(&mut ui, &mut m, "set:haptics:1"),
         Effect::SetHaptics(reborn_core::Haptics::Light)
     );
+    ui.model_action(&mut m, Action::Back);
+    assert_eq!(row(&ui, &m, "choose:wheel_haptics").secondary, "Off");
+    select_key(&mut ui, &mut m, "choose:wheel_haptics");
+    assert_eq!(labels(&ui, &m), ["Off", "Light", "Medium", "Hard"]);
+    assert_eq!(
+        select_key(&mut ui, &mut m, "set:wheel_haptics:2"),
+        Effect::SetWheelHaptics(reborn_core::WheelHaptics::Medium)
+    );
+    ui.model_action(&mut m, Action::Back);
     ui.model_action(&mut m, Action::Back);
     // #256, #171: Fast Scrolling, two slider cards and a switch; the wheel moves a card live.
     assert_eq!(row(&ui, &m, "customize:fast_scrolling").secondary, "Normal");

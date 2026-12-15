@@ -233,6 +233,19 @@ const HELP: &[Help] = &[
          It costs a little battery.",
     ),
     help(
+        "customize:haptics",
+        "A short buzz on button presses and wheel steps.",
+        "Haptics lets the player buzz briefly as you press a button or turn the wheel through a \
+         list, each set on its own.",
+    ),
+    help(
+        "choose:wheel_haptics",
+        "A short buzz on each wheel step through a list.",
+        "Wheel Haptics lets the player tick as the wheel moves from one row to the next, so you \
+         feel each step. Spinning fast ticks less often rather than buzzing. It costs a little \
+         battery.",
+    ),
+    help(
         "choose:wrap_around",
         "Whether a list goes on at the top after its last row.",
         "With wrap around, turning past the last row of a list goes back to the first. Menus \
@@ -479,6 +492,7 @@ fn default_label(key: &str) -> Option<String> {
         "album_order"
         | "artists_list"
         | "choose:haptics"
+        | "choose:wheel_haptics"
         | "choose:wrap_around"
         | "choose:artist_albums" => crate::customize::default_name(key)?.to_owned(),
         _ => return None,
@@ -559,6 +573,10 @@ pub(crate) fn restore(m: &AppModel, key: &str) -> Option<Effect> {
         "choose:haptics" => {
             differs(s.haptics == d.haptics)?;
             Effect::SetHaptics(d.haptics)
+        }
+        "choose:wheel_haptics" => {
+            differs(s.wheel_haptics == d.wheel_haptics)?;
+            Effect::SetWheelHaptics(d.wheel_haptics)
         }
         "choose:wrap_around" => {
             differs(s.wrap_around == d.wrap_around)?;
@@ -657,6 +675,7 @@ mod tests {
             (Screen::Customize, ""),
             (Screen::Customize, crate::customize::BROWSING),
             (Screen::Customize, crate::fast_scrolling::FAST_SCROLLING),
+            (Screen::Customize, crate::customize::HAPTICS),
             (Screen::Customize, crate::buttons_page::BUTTONS),
             (Screen::SettingsLibrary, ""),
             (Screen::Update, ""),

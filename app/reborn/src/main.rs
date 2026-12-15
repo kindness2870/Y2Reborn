@@ -68,6 +68,9 @@ const CHECKPOINT_EVERY: Duration = Duration::from_secs(15);
 const SEEK_SETTLE: Duration = Duration::from_millis(350);
 /// Held seeks tick at most this often (#28).
 const SEEK_TICK_GAP: Duration = Duration::from_millis(300);
+/// The least time between two wheel-step ticks (fork): the 60 ms tick and a rest, so a fast spin
+/// ticks less often instead of running the ticks together into one buzz.
+const WHEEL_TICK_GAP: Duration = Duration::from_millis(100);
 /// Previous restarts the song after this far into it (Y2Player, iPod).
 const RESTART_SONG_AFTER_MS: u64 = 3_000;
 /// Headphone volume reports this soon after the player set it are its echo
@@ -988,6 +991,44 @@ fn wheel_clicks(
         input,
         NormalizedInput::WheelClockwise(_) | NormalizedInput::WheelCounterClockwise(_)
     ) && when.clicks(playing)
+}
+
+/// Fork: a tick for a wheel step on a lit screen when it moved the selection (a row, a
+/// menu's row), not the volume, a seek or a slider. `moved` says whether the focus changed.
+fn wheel_ticks(
+    lit: bool,
+    input: reborn_core::NormalizedInput,
+    moved: bool,
+    strength: reborn_core::WheelHaptics,
+) -> bool {
+    use reborn_core::NormalizedInput;
+    lit && moved
+        && strength != reborn_core::WheelHaptics::Off
+        && matches!(
+            input,
+            NormalizedInput::WheelClockwise(_) | NormalizedInput::WheelCounterClockwise(_)
+        )
+}
+
+/// One wheel-step tick at the strength set (fork); a motor that fails is dropped.
+fn wheel_haptic_tick(
+    motor: &mut Option<reborn_platform::haptics::Motor>,
+    strength: reborn_core::WheelHaptics,
+    log: &Observer,
+) {
+    if let Some(m) = motor {
+        if let Err(e) = m.wheel_tick(strength, Instant::now()) {
+            log.emit(
+                Level::Warn,
+                "input",
+                "haptics_failed",
+                &e.to_string(),
+                None,
+                json!({}),
+            );
+            *motor = None;
+        }
+    }
 }
 
 /// One haptic tick at the strength set; a motor that fails is dropped.

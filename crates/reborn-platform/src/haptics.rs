@@ -12,7 +12,7 @@ use std::os::unix::io::AsRawFd;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use reborn_core::Haptics;
+use reborn_core::{Haptics, WheelHaptics};
 
 const DEVICE_NAME: &str = "regulator-haptic";
 const EV_FF: u16 = 0x15;
@@ -40,6 +40,17 @@ pub fn magnitude(strength: Haptics) -> Option<u16> {
     }
 }
 
+/// The rumble magnitude for a wheel step (fork); `None` is off. Light and Hard match the
+/// buttons' Light and Strong; Medium lands on the 2.3 V step between them.
+pub fn wheel_magnitude(strength: WheelHaptics) -> Option<u16> {
+    match strength {
+        WheelHaptics::Off => None,
+        WheelHaptics::Light => magnitude(Haptics::Light),
+        WheelHaptics::Medium => Some(0x8000),
+        WheelHaptics::Hard => magnitude(Haptics::Strong),
+    }
+}
+
 /// Whether a tick at `now` would play after the one at `last`.
 pub fn due(last: Option<Instant>, now: Instant) -> bool {
     last.is_none_or(|last| now.saturating_duration_since(last) >= MIN_GAP)
@@ -60,8 +71,8 @@ pub fn device() -> Option<PathBuf> {
 
 pub struct Motor {
     file: File,
-    /// The uploaded effect and the strength it was uploaded with.
-    effect: Option<(i16, Haptics)>,
+    /// The uploaded effect and the magnitude it was uploaded with.
+    effect: Option<(i16, u16)>,
     last: Option<Instant>,
 }
 
@@ -83,12 +94,26 @@ impl Motor {
     /// Play one tick at `strength`. Returns whether it played: off, or too
     /// soon after the previous tick, plays nothing.
     pub fn tick(&mut self, strength: Haptics, now: Instant) -> io::Result<bool> {
-        if magnitude(strength).is_none() || !due(self.last, now) {
+        self.tick_magnitude(magnitude(strength), now)
+    }
+
+    /// Play one tick for a wheel step at `strength` (fork); as `tick`.
+    pub fn wheel_tick(&mut self, strength: WheelHaptics, now: Instant) -> io::Result<bool> {
+        self.tick_magnitude(wheel_magnitude(strength), now)
+    }
+
+    /// Play one tick at `magnitude`; `None` (off), or too soon after the previous tick, plays
+    /// nothing.
+    fn tick_magnitude(&mut self, magnitude: Option<u16>, now: Instant) -> io::Result<bool> {
+        let Some(strong) = magnitude else {
+            return Ok(false);
+        };
+        if !due(self.last, now) {
             return Ok(false);
         }
         let id = match self.effect {
-            Some((id, uploaded)) if uploaded == strength => id,
-            other => self.upload(other.map(|(id, _)| id), strength)?,
+            Some((id, uploaded)) if uploaded == strong => id,
+            other => self.upload(other.map(|(id, _)| id), strong)?,
         };
         // SAFETY: input_event is plain data; all-zero is a valid value.
         let mut event: libc::input_event = unsafe { std::mem::zeroed() };
@@ -108,8 +133,7 @@ impl Motor {
     }
 
     /// Upload the rumble (a new one, or replace `id`) and return its id.
-    fn upload(&mut self, id: Option<i16>, strength: Haptics) -> io::Result<i16> {
-        let strong = magnitude(strength).unwrap_or(0);
+    fn upload(&mut self, id: Option<i16>, strong: u16) -> io::Result<i16> {
         // SAFETY: ff_effect is plain data; all-zero is a valid value.
         let mut effect: libc::ff_effect = unsafe { std::mem::zeroed() };
         effect.type_ = FF_RUMBLE;
@@ -129,7 +153,7 @@ impl Motor {
             self.effect = None;
             return Err(io::Error::last_os_error());
         }
-        self.effect = Some((effect.id, strength));
+        self.effect = Some((effect.id, strong));
         Ok(effect.id)
     }
 }
@@ -146,6 +170,20 @@ mod tests {
         assert!(volts(magnitude(Haptics::Light).unwrap()) <= 2.0);
         assert!(volts(magnitude(Haptics::Light).unwrap()) > 1.8);
         assert!(volts(magnitude(Haptics::Strong).unwrap()) > 2.0);
+    }
+
+    #[test]
+    fn wheel_strengths_rise_from_light_to_hard() {
+        assert_eq!(wheel_magnitude(WheelHaptics::Off), None);
+        let [light, medium, hard] = [
+            WheelHaptics::Light,
+            WheelHaptics::Medium,
+            WheelHaptics::Hard,
+        ]
+        .map(|s| wheel_magnitude(s).unwrap());
+        assert!(light < medium && medium < hard);
+        assert_eq!(Some(light), magnitude(Haptics::Light));
+        assert_eq!(Some(hard), magnitude(Haptics::Strong));
     }
 
     #[test]

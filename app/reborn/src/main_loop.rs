@@ -447,6 +447,7 @@ pub(crate) fn run() -> Result<(), String> {
     rt.follow_output_eq();
     // #28: the vibration motor, when the kernel has one (Linux with VIBR).
     let seek_ticked: Option<Instant> = None;
+    let wheel_ticked: Option<Instant> = None;
     let motor = if headless {
         None
     } else {
@@ -528,6 +529,7 @@ pub(crate) fn run() -> Result<(), String> {
         initial_library_ready,
         initial_platform_ready,
         seek_ticked,
+        wheel_ticked,
         workload_tick,
         xrun_guard: reborn_platform::workload::XrunGuard::default(),
         observed,
@@ -814,6 +816,8 @@ pub(crate) struct MainLoop {
     initial_library_ready: bool,
     initial_platform_ready: bool,
     seek_ticked: Option<Instant>,
+    /// When the wheel last ticked the motor (fork: Wheel Haptics).
+    wheel_ticked: Option<Instant>,
     workload_tick: Instant,
     /// An underrun holds playback at the heavy class so the platform keeps every core online.
     xrun_guard: reborn_platform::workload::XrunGuard,
@@ -1321,6 +1325,12 @@ impl MainLoop {
                 input.set_letter_gate(rt.model.settings.fast_scroll.gate());
                 let lit = !rt.model.screen_off;
                 let seek_run = rt.seek_run;
+                let selection = (
+                    rt.model.screen,
+                    rt.model.navigation.focus,
+                    rt.model.navigation.modal.clone(),
+                    rt.model.navigation.modal_focus,
+                );
                 let actions = self.action_router.route(&event, !rt.model.screen_off);
                 for &action in &actions {
                     let action_started = Instant::now();
@@ -1367,6 +1377,20 @@ impl MainLoop {
                         self.seek_ticked = Some(Instant::now());
                     }
                     haptic_tick(&mut self.motor, rt.model.settings.haptics, &self.log);
+                }
+                // Fork: Wheel Haptics, a tick when a wheel step moved the selection on the same
+                // screen, at most every WHEEL_TICK_GAP.
+                let moved = selection.0 == rt.model.screen
+                    && selection.2 == rt.model.navigation.modal
+                    && (selection.1 != rt.model.navigation.focus
+                        || selection.3 != rt.model.navigation.modal_focus);
+                if wheel_ticks(lit, event.input, moved, rt.model.settings.wheel_haptics)
+                    && self
+                        .wheel_ticked
+                        .is_none_or(|at| at.elapsed() >= WHEEL_TICK_GAP)
+                {
+                    self.wheel_ticked = Some(Instant::now());
+                    wheel_haptic_tick(&mut self.motor, rt.model.settings.wheel_haptics, &self.log);
                 }
                 let playing = matches!(
                     rt.model.playback,
