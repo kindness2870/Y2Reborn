@@ -702,8 +702,10 @@ pub enum Alert {
     BatteryLow,
 }
 
-/// Library lists at least this long may use cadence-based wheel acceleration.
+/// Lists at least this long stop at their end in a spin (`WRAP_REST`).
 const ACCELERATED_LIST_MINIMUM: usize = 40;
+/// Fork: long-list pages with at least this many rows use cadence-based wheel acceleration.
+const FAST_LIST_MINIMUM: usize = 20;
 /// A list longer than this that reaches an end stops there; one more step
 /// after the wheel rested this long continues at the other end, so a fast
 /// spin through a long library never flies past its end.

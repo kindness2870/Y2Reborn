@@ -3906,13 +3906,14 @@ fn wheel_keeps_selection_visible_at_both_ends_of_realistic_library_sizes() {
 }
 
 #[test]
-fn power_short_sleeps_when_paused_and_blanks_during_playback() {
+fn power_short_turns_the_screen_off_paused_and_playing() {
     let mut ui = radios();
     let mut m = app(Screen::Home);
     m.playback = reborn_core::PlaybackState::Paused;
+    // Fork: dark, not asleep, so any button or the wheel wakes it.
     assert_eq!(
         ui.model_action(&mut m, Action::PowerShort),
-        Effect::Platform(PlatformTask::SleepRequest)
+        Effect::ScreenSleep
     );
     assert_eq!(
         m.screen,
@@ -9451,6 +9452,37 @@ fn fast_scrolling_settings_set_the_linger_and_albums_without_letters() {
     ui.model_action(&mut m, Action::WheelClockwise(4));
     assert_eq!(m.navigation.focus, start + 4);
     assert!(ui.row_letter(&m, &tracks, m.navigation.focus).is_some());
+}
+
+#[test]
+fn a_fast_spin_moves_further_the_longer_a_list_without_letters_is() {
+    let spin = |count: usize, steps: u8| {
+        let mut ui = radios();
+        let mut m = app(Screen::Tracks);
+        m.library.tracks = lettered_library()
+            .into_iter()
+            .cycle()
+            .take(count)
+            .enumerate()
+            .map(|(i, t)| Track {
+                path: format!("/data/music/long{i}.flac").into(),
+                ..t
+            })
+            .collect();
+        m.navigation.filter = "genre:Rock".into();
+        ui.invalidate_catalog();
+        ui.model_action(&mut m, Action::WheelClockwise(steps));
+        let down = m.navigation.focus;
+        ui.model_action(&mut m, Action::WheelCounterClockwise(steps));
+        assert_eq!(m.navigation.focus, 0, "as far back");
+        down
+    };
+    // A careful and a quick turn are as they were, however long the list.
+    assert_eq!((spin(1_000, 1), spin(1_000, 2)), (1, 2));
+    assert_eq!((spin(1_000, 3), spin(1_000, 4)), (6, 12));
+    assert_eq!((spin(60, 3), spin(60, 4)), (3, 4));
+    // Lists from twenty rows speed up; a shorter one stays row by row.
+    assert_eq!((spin(25, 4), spin(10, 4)), (4, 1));
 }
 
 #[test]

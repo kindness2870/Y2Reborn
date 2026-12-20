@@ -132,6 +132,11 @@ pub fn charger_holds_sleep(refused_for_charger: bool, cable: bool) -> bool {
     refused_for_charger && cable
 }
 
+/// Fork: the dark player stays awake this long before it sleeps by itself. Asleep only Power can
+/// wake it (the front buttons and the wheel are no wake sources of the chip); until then any
+/// button or the wheel does.
+pub const WAKE_ON_ANY_SECS: u64 = 15 * 60;
+
 /// With Bluetooth headphones connected, a pause keeps the player awake this
 /// long so the headphones' own play button can continue (Beta 8.18): asleep,
 /// the radio is off and nothing hears the button.

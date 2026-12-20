@@ -204,6 +204,12 @@ impl Runtime {
         ) {
             return self.publish_awake(AwakeReason::HeadsetPause);
         }
+        // Fork: any button or the wheel wakes the screen while the player is only dark.
+        if self.dark_since.is_some_and(|since| {
+            since.elapsed().as_secs() < reborn_core::platform::WAKE_ON_ANY_SECS
+        }) {
+            return self.publish_awake(AwakeReason::RecentActivity);
+        }
         if reborn_core::platform::charger_holds_sleep(
             self.sleep_refused_for_charger,
             self.model.platform.battery.cable,
@@ -312,6 +318,7 @@ impl Runtime {
                 self.sleep_refusals,
                 self.headset_paused,
             )
+            .max(dark + Duration::from_secs(reborn_core::platform::WAKE_ON_ANY_SECS))
         });
         let wifi = self
             .dark_since

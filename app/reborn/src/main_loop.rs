@@ -476,7 +476,7 @@ pub(crate) fn run() -> Result<(), String> {
         Instant::now() - Duration::from_secs(1),
     );
     let monitor: Option<(Instant, SyncSender<Response>, u64, Vec<Value>)> = None;
-    let action_router = input::ActionRouter::new();
+    let action_router = input::ActionRouter::new().wake_on_any();
     let input_screen_off = rt.model.screen_off;
     let last_sd = storage::sd_present();
     // The start scan covers what was copied before this start (the platform keeps its last

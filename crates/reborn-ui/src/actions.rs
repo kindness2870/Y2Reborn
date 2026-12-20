@@ -10,6 +10,18 @@ const LETTER_SCROLL_STEPS: i32 = 3;
 /// recorded fast spins otherwise jumped 20 to 37 letters, the whole alphabet, in one spin.
 const LETTER_PACE: std::time::Duration = std::time::Duration::from_millis(150);
 
+/// Fork: rows one detent of a fast spin moves in a list without letters. A real spin (3 steps) and
+/// a flat-out one (4) move further the longer the list is; a careful or quick turn is unchanged.
+fn spin_rows(suggested: i32, count: usize) -> i32 {
+    let count = count as i32;
+    let rows = match suggested.abs() {
+        0..=2 => return suggested,
+        3 => (count / 80).clamp(3, 6),
+        _ => (count / 40).clamp(4, 12),
+    };
+    rows * suggested.signum()
+}
+
 impl Ui {
     pub fn action(&mut self, m: &mut AppModel, tracks: &[Track], action: Action) -> Effect {
         if let Some(effect) = self.scrub_action(m, action) {
@@ -96,16 +108,9 @@ impl Ui {
             Action::ScreenWake => return Effect::ScreenWake,
             Action::PowerShort if self.close_quick_menu(m) => return Effect::None,
             Action::PowerShort => {
-                if matches!(
-                    m.playback,
-                    reborn_core::PlaybackState::Playing | reborn_core::PlaybackState::Buffering
-                ) {
-                    return Effect::ScreenSleep;
-                }
-                // As stock: the screen goes off at once and a wake returns to
-                // where the person was (the Sleep page showed "Preparing to
-                // Sleep…" to a press during the preparation; Y2Linux F48).
-                return Effect::Platform(reborn_core::PlatformTask::SleepRequest);
+                // Fork: only the screen goes off, also with nothing playing, so any button or the
+                // wheel wakes it; the player sleeps by itself after `WAKE_ON_ANY_SECS`.
+                return Effect::ScreenSleep;
             }
             Action::PowerHold => {
                 self.power_held(m);
@@ -323,9 +328,8 @@ impl Ui {
         // The country list (≈240) and Audiobooks (Y2Reborn #27: 200 books took minutes) scroll as
         // fast as a long library list.
         let accelerate = m.navigation.modal.is_none()
-            && (Self::is_catalog(m.screen)
-                || matches!(m.screen, Screen::TimeZone | Screen::Audiobooks))
-            && self.row_count(m, tracks) >= ACCELERATED_LIST_MINIMUM;
+            && Self::is_long_list(m.screen)
+            && self.row_count(m, tracks) >= FAST_LIST_MINIMUM;
         let now = Instant::now();
         // #30: while the letter shows, each detent goes to the next or the
         // previous letter, and the letter stays Letters Stay (Fast Scrolling, #256) after
@@ -365,6 +369,8 @@ impl Ui {
         // Albums without letters (#171) browse cover by cover: a spin moves two at most.
         let suggested = if Self::albums_by_row(m) {
             suggested.clamp(-2, 2)
+        } else if accelerate && !Self::lettered(m) {
+            spin_rows(suggested, self.row_count(m, tracks))
         } else {
             suggested
         };

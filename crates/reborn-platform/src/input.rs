@@ -942,6 +942,8 @@ pub struct ActionRouter {
     /// The start-up escape: Back held this long in the first minute brings back Reborn Default.
     born: Option<Instant>,
     escaped: bool,
+    /// Fork: in the dark any button and any turn of the wheel lights the screen.
+    wake_on_any: bool,
 }
 
 /// A button that is down.
@@ -967,6 +969,13 @@ impl ActionRouter {
             born: Some(Instant::now()),
             ..Self::default()
         }
+    }
+
+    /// Fork: a button press or a wheel turn in the dark lights the screen. Buttons with a Screen
+    /// Off command (play/pause, skip, volume) still do it; the rest only wake.
+    pub fn wake_on_any(mut self) -> Self {
+        self.wake_on_any = true;
+        self
     }
 
     /// The on-screen keyboard opened or closed. While it is open Back,
@@ -1028,6 +1037,20 @@ impl ActionRouter {
     }
 
     pub fn route(&mut self, event: &InputEvent, screen_on: bool) -> Vec<Action> {
+        let mut actions = self.route_input(event, screen_on);
+        // Power keeps its own rule: it wakes when it is released.
+        let wakes = match event.input {
+            NormalizedInput::Press(button) => button != PhysicalControl::Power,
+            NormalizedInput::WheelClockwise(_) | NormalizedInput::WheelCounterClockwise(_) => true,
+            _ => false,
+        };
+        if self.wake_on_any && !screen_on && wakes {
+            actions.insert(0, Action::ScreenWake);
+        }
+        actions
+    }
+
+    fn route_input(&mut self, event: &InputEvent, screen_on: bool) -> Vec<Action> {
         if self.screen_on != Some(screen_on) {
             self.screen_on = Some(screen_on);
             self.precise_wheel = true;
@@ -1691,6 +1714,52 @@ mod tests {
         bad.extend_from_slice(&7u32.to_ne_bytes());
         bad.extend_from_slice(&2_000_000u32.to_ne_bytes());
         assert_eq!(record_timestamp_us(&bad), None);
+    }
+
+    #[test]
+    fn any_button_or_wheel_turn_wakes_the_dark_screen() {
+        use PhysicalControl::*;
+        let event = |input| InputEvent {
+            device: NAVIGATION_BUTTONS.into(),
+            kernel_mono_us: None,
+            input,
+        };
+        for control in [
+            Select, Back, PlayPause, Previous, Next, VolumeUp, VolumeDown,
+        ] {
+            let mut router = ActionRouter::default().wake_on_any();
+            let pressed = router.route(&event(NormalizedInput::Press(control)), false);
+            assert_eq!(pressed[0], Action::ScreenWake, "{control:?}");
+            // The screen is lit by the release: the press keeps its Screen Off meaning.
+            let released = router.route(&event(NormalizedInput::Release(control)), true);
+            let expected = match control {
+                PlayPause => vec![Action::PlayPause],
+                Previous => vec![Action::PreviousTrack],
+                Next => vec![Action::NextTrack],
+                _ => vec![],
+            };
+            assert_eq!(released, expected, "{control:?}");
+        }
+        let mut router = ActionRouter::default().wake_on_any();
+        for turn in [
+            NormalizedInput::WheelClockwise(3),
+            NormalizedInput::WheelCounterClockwise(1),
+        ] {
+            assert_eq!(router.route(&event(turn), false), vec![Action::ScreenWake]);
+        }
+        // Under an open keyboard too, and a lit screen is as it was.
+        router.set_keyboard(true);
+        let turn = event(NormalizedInput::WheelClockwise(1));
+        assert_eq!(router.route(&turn, false), vec![Action::ScreenWake]);
+        assert!(router.route(&turn, true).is_empty());
+        // Power wakes once, when it is released.
+        assert!(router
+            .route(&event(NormalizedInput::Press(Power)), false)
+            .is_empty());
+        assert_eq!(
+            router.route(&event(NormalizedInput::Release(Power)), false),
+            vec![Action::ScreenWake]
+        );
     }
 
     #[test]
