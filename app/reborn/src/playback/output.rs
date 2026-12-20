@@ -34,41 +34,7 @@ impl SinkWorker {
             None,
             json!({"realtime":realtime}),
         );
-        let sink: Option<Box<dyn AudioSink>> = None;
-        let generation = 0;
-        let correlation = 0;
-        let rate = 44100;
-        let sink_format = PcmFormat::S32LE;
-        let gain = VolumeRamp::new(100, rate);
-        let pending: Option<(Pcm, usize)> = None;
-        let started = false;
-        let eof = false;
-        let drain_start = Instant::now();
-        let last_progress = Instant::now();
-        let held = false;
-        // The playing sink's spec and wired epoch, and a wired sink
-        // kept open for the next stream.
-        let open_spec: Option<(SinkSpec, u64)> = None;
-        let kept: Option<KeptSink> = None;
-        let mut st = Playing {
-            click: Click::default(),
-            clicking: None,
-            sink,
-            generation,
-            correlation,
-            rate,
-            sink_format,
-            gain,
-            pending,
-            started,
-            eof,
-            drain_start,
-            last_progress,
-            held,
-            open_spec,
-            kept,
-            stop_seen: None,
-        };
+        let mut st = Playing::new();
         while let ControlFlow::Continue(()) | ControlFlow::Break(Pass::Again) = self.pass(&mut st) {
         }
     }
@@ -392,7 +358,7 @@ impl SinkWorker {
                                 }
                             }
                         }
-                        st.pending = Some((block, 0));
+                        st.accept(block);
                     }
                 }
                 Ok(Stream::Artwork {
@@ -507,7 +473,7 @@ impl SinkWorker {
                     }
                     if *offset >= block.data.len() {
                         st.pending = None;
-                    } else if st.last_progress.elapsed() > Duration::from_secs(3) {
+                    } else if st.write_stuck() {
                         emit(
                             &self.et,
                             Event::PlaybackError {
@@ -847,7 +813,46 @@ pub(super) struct Playing {
     sink: Option<Box<dyn AudioSink>>,
 }
 
+/// How long the sink may take no audio while a block waits before playback fails.
+pub(super) const WRITE_STUCK: Duration = Duration::from_secs(3);
+
 impl Playing {
+    pub(super) fn new() -> Self {
+        let rate = 44100;
+        Self {
+            click: Click::default(),
+            clicking: None,
+            sink: None,
+            generation: 0,
+            correlation: 0,
+            rate,
+            sink_format: PcmFormat::S32LE,
+            gain: VolumeRamp::new(100, rate),
+            pending: None,
+            started: false,
+            eof: false,
+            drain_start: Instant::now(),
+            last_progress: Instant::now(),
+            held: false,
+            // The playing sink's spec and wired epoch, and a wired sink kept open for the next
+            // stream.
+            open_spec: None,
+            kept: None,
+            stop_seen: None,
+        }
+    }
+    /// Take the next block to write. The no-progress clock starts here, not at the last write:
+    /// a stream that ran dry (a station reconnecting, report 97765100) underruns the sink, and
+    /// the first write after that recovers it and takes nothing; that is not a sink that stopped
+    /// taking audio for 3 s, which ended internet radio 2-3 minutes into dark playback.
+    pub(super) fn accept(&mut self, block: Pcm) {
+        self.pending = Some((block, 0));
+        self.last_progress = Instant::now();
+    }
+    /// The sink took nothing of the pending block for `WRITE_STUCK`.
+    pub(super) fn write_stuck(&self) -> bool {
+        self.pending.is_some() && self.last_progress.elapsed() > WRITE_STUCK
+    }
     /// How long the thread without a sink may wait for a command: until a kept sink closes (at
     /// most a second, for the heartbeat), 10 ms while clicks play in it or while a kept Bluetooth
     /// sink needs its silence (`bridge`).
@@ -883,4 +888,50 @@ pub(super) enum Pass {
     Again,
     /// The thread ends: shut down, or its channels are gone.
     Exit,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn block() -> Pcm {
+        Pcm {
+            data: vec![0; 1152 * 8],
+            position_ms: 0,
+            packets: 0,
+            frames: 1152,
+            rate: 44_100,
+            format: PcmFormat::S32LE,
+        }
+    }
+
+    fn long_ago() -> Instant {
+        Instant::now()
+            .checked_sub(WRITE_STUCK + Duration::from_secs(10))
+            .expect("the monotonic clock is past the test's offset")
+    }
+
+    #[test]
+    fn audio_after_a_stream_ran_dry_starts_the_no_progress_clock_over() {
+        let mut st = Playing::new();
+        // The last write was long ago: the station stalled and the decoder had nothing.
+        st.last_progress = long_ago();
+        st.accept(block());
+        assert!(!st.write_stuck(), "a station that comes back must keep playing");
+    }
+
+    #[test]
+    fn a_sink_that_takes_nothing_of_a_waiting_block_is_still_stuck() {
+        let mut st = Playing::new();
+        st.accept(block());
+        st.last_progress = long_ago();
+        assert!(st.write_stuck());
+    }
+
+    #[test]
+    fn nothing_waiting_is_never_stuck() {
+        let mut st = Playing::new();
+        st.last_progress = long_ago();
+        assert!(!st.write_stuck());
+    }
 }
