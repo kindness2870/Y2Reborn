@@ -2949,10 +2949,11 @@ mod tests {
             layer: Layer::NowPlaying,
             ..ButtonContext::default()
         });
+        // Fork: Reborn Default's Now Playing wheel scrubs: it keeps its speed for the UI.
         assert_eq!(
             wheel(&mut router, 3),
-            [Action::VolumeUp],
-            "one step a record"
+            [Action::WheelClockwise(3)],
+            "the scrub keeps the speed"
         );
         let seeks = layout(&[(
             Layer::NowPlaying,

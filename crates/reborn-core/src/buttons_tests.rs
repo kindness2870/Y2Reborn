@@ -18,9 +18,10 @@ fn now_playing_falls_back_to_the_menus_and_the_dark_does_not() {
         layout.resolve(Layer::NowPlaying, Next, Gesture::Press),
         Command::Next
     );
+    // Fork: Reborn Default's Now Playing wheel scrubs (it scrolls; reborn-ui `scrub`).
     assert_eq!(
         layout.resolve(Layer::NowPlaying, WheelForward, Gesture::Press),
-        Command::VolumeUp
+        Command::ScrollForward
     );
     assert_eq!(
         layout.resolve(Layer::ScreenOff, Select, Gesture::Press),

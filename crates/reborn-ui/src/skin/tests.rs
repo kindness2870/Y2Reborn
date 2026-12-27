@@ -1553,6 +1553,18 @@ fn the_screen_and_the_volume_input_are_conditions() {
     let mut m = model(Screen::NowPlaying);
     m.queue = vec![tracks[0].clone()];
     m.queue_position = 0;
+    // Fork: Reborn Default's Now Playing wheel scrubs; a layout that gives it the volume.
+    {
+        use reborn_core::buttons::{Command, Control, Gesture, Layer};
+        let mut layout = m.settings.buttons.layout();
+        layout.set(
+            Layer::NowPlaying,
+            Control::WheelForward,
+            Gesture::Press,
+            Some(Command::VolumeUp),
+        );
+        m.settings.buttons.save(layout);
+    }
     let effect = ui.action(&mut m, &tracks, reborn_core::Action::WheelClockwise(1));
     assert!(matches!(effect, Effect::AdjustVolume(_)), "{effect:?}");
     assert!(ui.volume_wheel);

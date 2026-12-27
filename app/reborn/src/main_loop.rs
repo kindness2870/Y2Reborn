@@ -1254,6 +1254,13 @@ impl MainLoop {
                 rt.fail("power", error);
             }
         }
+        // Fork: the wheel's scrub goes to the picked time once the wheel rests, then closes.
+        if let Some(effect) = rt.ui.scrub_due(&rt.model) {
+            rt.dirty.mark_render();
+            if let Err(error) = rt.effect(effect) {
+                rt.fail("ui", error);
+            }
+        }
         rt.poll_pending_reconfiguration();
         rt.apply_seek();
         if rt
@@ -1331,6 +1338,7 @@ impl MainLoop {
                     rt.model.navigation.modal.clone(),
                     rt.model.navigation.modal_focus,
                 );
+                let scrub_mark = rt.ui.scrub_mark(&rt.model);
                 let actions = self.action_router.route(&event, !rt.model.screen_off);
                 for &action in &actions {
                     let action_started = Instant::now();
@@ -1380,10 +1388,12 @@ impl MainLoop {
                 }
                 // Fork: Wheel Haptics, a tick when a wheel step moved the selection on the same
                 // screen, at most every WHEEL_TICK_GAP.
-                let moved = selection.0 == rt.model.screen
+                let moved = (selection.0 == rt.model.screen
                     && selection.2 == rt.model.navigation.modal
                     && (selection.1 != rt.model.navigation.focus
-                        || selection.3 != rt.model.navigation.modal_focus);
+                        || selection.3 != rt.model.navigation.modal_focus))
+                    // Fork: a scrub step moved the picked time.
+                    || rt.ui.scrub_mark(&rt.model).is_some_and(|at| scrub_mark != Some(at));
                 if wheel_ticks(lit, event.input, moved, rt.model.settings.wheel_haptics)
                     && self
                         .wheel_ticked

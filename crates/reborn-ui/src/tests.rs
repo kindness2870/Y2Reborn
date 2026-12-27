@@ -2160,12 +2160,7 @@ fn settings_has_eight_places_and_each_setting_has_one_home() {
     select_key(&mut ui, &mut m, "update");
     assert_eq!(
         keys(&ui, &m),
-        [
-            "device_name",
-            "date_time",
-            "maintenance",
-            "about"
-        ]
+        ["device_name", "date_time", "maintenance", "about"]
     );
 }
 
@@ -2449,13 +2444,15 @@ fn layout_commands_act_and_the_now_playing_wheel_follows_the_layout() {
     );
     assert_eq!(m.screen, Screen::Settings);
     m.screen_off = false;
-    // Now Playing: the wheel is what the layout says (an injected wheel action too).
+    // Now Playing: the wheel is what the layout says (an injected wheel action too). Fork: Reborn
+    // Default's scrubs, and one detent only counts towards opening the seek screen.
     let mut np = app(Screen::NowPlaying);
     assert_eq!(ui.button_context(&np).layer, Layer::NowPlaying);
     assert_eq!(
         ui.model_action(&mut np, Action::WheelClockwise(1)),
-        Effect::AdjustVolume(2)
+        Effect::None
     );
+    assert!(ui.scrub_target(&np).is_none());
     let mut layout = np.settings.buttons.layout();
     layout.set(
         Layer::NowPlaying,
@@ -2542,8 +2539,18 @@ fn a_fast_spin_stops_at_the_end_of_a_long_list_before_wrapping() {
 
 #[test]
 fn now_playing_wheel_is_a_fixed_volume_step_and_select_opens_options() {
+    use reborn_core::buttons::{Command, Control, Gesture, Layer};
     let mut ui = radios();
     let mut m = app(Screen::NowPlaying);
+    // Fork: Reborn Default's wheel scrubs; a layout that gives it the volume.
+    let mut layout = m.settings.buttons.layout();
+    for (control, command) in [
+        (Control::WheelForward, Command::VolumeUp),
+        (Control::WheelBack, Command::VolumeDown),
+    ] {
+        layout.set(Layer::NowPlaying, control, Gesture::Press, Some(command));
+    }
+    m.settings.buttons.save(layout);
     assert_eq!(
         ui.model_action(&mut m, Action::WheelClockwise(4)),
         Effect::AdjustVolume(2)
@@ -8276,10 +8283,12 @@ fn up_next_adds_to_your_queue_as_every_other_list_does() {
 fn the_now_playing_wheel_seeks_when_customize_says_so() {
     let mut ui = radios();
     let mut m = app(Screen::NowPlaying);
-    assert!(matches!(
+    // Fork: Reborn Default's wheel scrubs: one detent only counts towards the seek screen.
+    assert_eq!(
         ui.model_action(&mut m, Action::WheelClockwise(1)),
-        Effect::AdjustVolume(_)
-    ));
+        Effect::None
+    );
+    ui.scrub_arm = None;
     m.settings.buttons.active = "wheel_seeks".into();
     // As holding Previous/Next: one step a detent, the player sizes it.
     assert_eq!(
@@ -10279,4 +10288,124 @@ fn favorites_rows_carry_a_heart() {
         Some(Icon::Heart)
     );
     assert_eq!(favorite_icon("play_next", "Play Next"), None);
+}
+
+/// Fork: Now Playing's wheel scrubs. A brush does nothing; three detents in a row open the seek
+/// screen; the song goes there once the wheel rests, and the screen closes a little later.
+#[test]
+fn a_deliberate_turn_scrubs_the_song_and_a_brush_does_nothing() {
+    use crate::scrub::{CLOSE, SETTLE};
+    let mut ui = radios();
+    let mut m = app(Screen::NowPlaying);
+    m.position_ms = 60_000;
+    // One or two detents: nothing, not even the volume.
+    for _ in 0..2 {
+        assert_eq!(
+            ui.model_action(&mut m, Action::WheelClockwise(1)),
+            Effect::None
+        );
+        assert!(ui.scrub_target(&m).is_none());
+    }
+    // The third opens the seek screen and moves two seconds.
+    assert_eq!(
+        ui.model_action(&mut m, Action::WheelClockwise(1)),
+        Effect::None
+    );
+    assert_eq!(ui.scrub_target(&m), Some(62_000));
+    // A quick turn moves five seconds a detent; back again.
+    ui.model_action(&mut m, Action::WheelClockwise(2));
+    assert_eq!(ui.scrub_target(&m), Some(67_000));
+    ui.model_action(&mut m, Action::WheelCounterClockwise(1));
+    assert_eq!(ui.scrub_target(&m), Some(65_000));
+    // Still turning: no seek yet.
+    assert_eq!(ui.scrub_due(&m), None);
+    // Rested: the song goes there once; the screen stays for more turns.
+    ui.scrub_rested(SETTLE);
+    assert_eq!(ui.scrub_due(&m), Some(Effect::SeekTo(65_000)));
+    assert_eq!(ui.scrub_due(&m), None);
+    assert!(ui.scrubbing(&m));
+    // Back goes back to where the song was.
+    m.position_ms = 65_000;
+    assert_eq!(
+        ui.model_action(&mut m, Action::Back),
+        Effect::SeekTo(60_000)
+    );
+    assert!(!ui.scrubbing(&m));
+    // Opened again and left alone, it closes by itself.
+    for _ in 0..3 {
+        ui.model_action(&mut m, Action::WheelCounterClockwise(1));
+    }
+    assert_eq!(ui.scrub_target(&m), Some(63_000));
+    ui.scrub_rested(CLOSE);
+    assert_eq!(ui.scrub_due(&m), Some(Effect::SeekTo(63_000)));
+    assert_eq!(ui.scrub_due(&m), Some(Effect::None));
+    assert!(!ui.scrubbing(&m));
+}
+
+/// Fork: detents far apart, or turning back and forth, never open the seek screen.
+#[test]
+fn slow_or_wavering_detents_do_not_open_the_scrub() {
+    use crate::scrub::ARM_GAP;
+    let mut ui = radios();
+    let mut m = app(Screen::NowPlaying);
+    for _ in 0..4 {
+        ui.model_action(&mut m, Action::WheelClockwise(1));
+        ui.model_action(&mut m, Action::WheelCounterClockwise(1));
+    }
+    assert!(ui.scrub_target(&m).is_none());
+    for _ in 0..4 {
+        ui.model_action(&mut m, Action::WheelClockwise(1));
+        let (at, way, count) = ui.scrub_arm.unwrap();
+        ui.scrub_arm = Some((at - ARM_GAP, way, count));
+    }
+    assert!(ui.scrub_target(&m).is_none());
+}
+
+/// Fork: a station has nothing to scrub: the wheel stays the volume.
+#[test]
+fn a_station_keeps_the_wheel_as_the_volume() {
+    let mut ui = radios();
+    let mut m = app(Screen::NowPlaying);
+    let mut radio = m.queue[0].clone();
+    radio.source_id = reborn_core::RADIO_SOURCE.into();
+    radio.duration_ms = 0;
+    m.queue[0] = radio;
+    for _ in 0..4 {
+        assert_eq!(
+            ui.model_action(&mut m, Action::WheelClockwise(1)),
+            Effect::AdjustVolume(2)
+        );
+    }
+    assert!(ui.scrub_target(&m).is_none());
+}
+
+/// Fork: a real spin scrubs fast, a twentieth of the song a jump at most every 150 ms, as a fast
+/// list moves by letter; slower detents keep jumping while fast scrubbing stays.
+#[test]
+fn a_fast_spin_jumps_through_the_song() {
+    use std::time::Duration;
+    let mut ui = radios();
+    let mut m = app(Screen::NowPlaying);
+    m.position_ms = 0;
+    for _ in 0..3 {
+        ui.model_action(&mut m, Action::WheelClockwise(3));
+    }
+    // 200 s: 10 s a jump; the opening detent jumped once, the next two came too soon.
+    assert_eq!(ui.scrub_target(&m), Some(10_000));
+    ui.scrub_rested(Duration::from_millis(200));
+    ui.model_action(&mut m, Action::WheelClockwise(3));
+    assert_eq!(ui.scrub_target(&m), Some(20_000));
+    // Fast scrubbing stays: a slow detent still jumps.
+    ui.scrub_rested(Duration::from_millis(200));
+    ui.model_action(&mut m, Action::WheelClockwise(1));
+    assert_eq!(ui.scrub_target(&m), Some(30_000));
+    // Turning back jumps at once.
+    ui.model_action(&mut m, Action::WheelCounterClockwise(3));
+    assert_eq!(ui.scrub_target(&m), Some(20_000));
+    // Never past the end.
+    for _ in 0..40 {
+        ui.scrub_rested(Duration::from_millis(200));
+        ui.model_action(&mut m, Action::WheelClockwise(4));
+    }
+    assert_eq!(ui.scrub_target(&m), Some(199_999));
 }

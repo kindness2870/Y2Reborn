@@ -317,7 +317,15 @@ impl Ui {
                 Command::SeekForward | Command::SeekBack if !station => {
                     Effect::Seek(i64::from(direction))
                 }
-                Command::Nothing | Command::ScrollForward | Command::ScrollBack => Effect::None,
+                // Fork: Reborn Default's Now Playing wheel scrubs through the song (`scrub`); a
+                // station, a film or a song of unknown length keeps the wheel as the volume.
+                Command::ScrollForward | Command::ScrollBack if Self::scrubbable(m) => {
+                    self.wheel_scrub(m, suggested)
+                }
+                Command::ScrollForward | Command::ScrollBack => {
+                    Effect::AdjustVolume(WHEEL_VOLUME_STEP * direction as i8)
+                }
+                Command::Nothing => Effect::None,
                 Command::VolumeUp
                 | Command::VolumeDown
                 | Command::SeekForward

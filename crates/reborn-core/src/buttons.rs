@@ -328,7 +328,7 @@ impl Command {
             Self::ScrollForward | Self::ScrollBack => {
                 concat!(
                     "One row at a time; held, it keeps going. ",
-                    "On Now Playing it does what the wheel does."
+                    "On Now Playing the wheel scrubs through the song."
                 )
             }
             Self::NowPlaying => "Opens Now Playing.",
@@ -492,8 +492,9 @@ impl Default for Layout {
             (Menus, WheelBack, Press, C::ScrollBack),
             (Menus, VolumeUp, Press, C::VolumeUp),
             (Menus, VolumeDown, Press, C::VolumeDown),
-            (NowPlaying, WheelForward, Press, C::VolumeUp),
-            (NowPlaying, WheelBack, Press, C::VolumeDown),
+            // Fork: the wheel scrubs through the song (reborn-ui `scrub`); the volume keys stay.
+            (NowPlaying, WheelForward, Press, C::ScrollForward),
+            (NowPlaying, WheelBack, Press, C::ScrollBack),
             (ScreenOff, Select, Press, C::Nothing),
             (ScreenOff, Select, Hold, C::Nothing),
             (ScreenOff, Back, Press, C::Nothing),
