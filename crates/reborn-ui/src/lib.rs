@@ -66,6 +66,7 @@ mod views_storage;
 mod views_system;
 pub mod views_videos;
 pub mod whats_new;
+mod wheel_scrub;
 
 use reborn_core::{
     platform::{ChargingState, LowBattery, UsbTransfer, WifiProblem},
@@ -531,9 +532,13 @@ pub struct Ui {
     pub volume_wheel: bool,
     /// Now Playing's seek screen while it shows (`scrub`).
     scrub: Option<scrub::Scrub>,
-    /// Fork: the wheel's detents on Now Playing that have not opened the seek screen yet: the
-    /// last one's time, its direction (forward) and how many came in a row (`scrub::ARM_DETENTS`).
+    /// Fork: the wheel's detents on Now Playing that have not started scrubbing yet: the last
+    /// one's time, its direction (forward) and how many came in a row (`wheel_scrub`).
     scrub_arm: Option<(Instant, bool, u8)>,
+    /// Fork: the wheel scrubbing the song (`wheel_scrub`).
+    live_scrub: Option<wheel_scrub::LiveScrub>,
+    /// Fork: scrub steps taken, for the wheel haptic.
+    scrub_steps: u64,
     /// The skin's last frame showed a sprite sheet, so the next one differs (Y2Reborn #141).
     pub(crate) skin_animated: std::cell::Cell<bool>,
     /// The playing position last read and when: a skin's spinning cover turns smoothly between

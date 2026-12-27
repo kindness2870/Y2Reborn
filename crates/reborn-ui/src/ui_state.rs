@@ -98,7 +98,6 @@ impl Ui {
     pub fn animating(&self) -> bool {
         self.volume_until.is_some()
             || self.power_hold.is_some()
-            || self.scrub_waiting()
             || (self.spinning && self.spinner_drawn.get())
             || self.skin_animated.get()
             || self.in_motion()

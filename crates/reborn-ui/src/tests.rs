@@ -10290,75 +10290,81 @@ fn favorites_rows_carry_a_heart() {
     assert_eq!(favorite_icon("play_next", "Play Next"), None);
 }
 
-/// Fork: Now Playing's wheel scrubs. A brush does nothing; three detents in a row open the seek
-/// screen; the song goes there once the wheel rests, and the screen closes a little later.
+/// Fork: Now Playing's wheel scrubs live: one detent alone does nothing, the next the same way
+/// starts, and every detent then moves the song at once, with nothing shown over Now Playing.
 #[test]
-fn a_deliberate_turn_scrubs_the_song_and_a_brush_does_nothing() {
-    use crate::scrub::{CLOSE, SETTLE};
+fn a_second_detent_starts_live_scrubbing_and_a_brush_does_nothing() {
+    use crate::wheel_scrub::LIVE_GAP;
     let mut ui = radios();
     let mut m = app(Screen::NowPlaying);
     m.position_ms = 60_000;
-    // One or two detents: nothing, not even the volume.
-    for _ in 0..2 {
-        assert_eq!(
-            ui.model_action(&mut m, Action::WheelClockwise(1)),
-            Effect::None
-        );
-        assert!(ui.scrub_target(&m).is_none());
-    }
-    // The third opens the seek screen and moves two seconds.
+    // One detent: nothing, not even the volume.
     assert_eq!(
         ui.model_action(&mut m, Action::WheelClockwise(1)),
         Effect::None
     );
-    assert_eq!(ui.scrub_target(&m), Some(62_000));
-    // A quick turn moves five seconds a detent; back again.
-    ui.model_action(&mut m, Action::WheelClockwise(2));
-    assert_eq!(ui.scrub_target(&m), Some(67_000));
-    ui.model_action(&mut m, Action::WheelCounterClockwise(1));
-    assert_eq!(ui.scrub_target(&m), Some(65_000));
-    // Still turning: no seek yet.
-    assert_eq!(ui.scrub_due(&m), None);
-    // Rested: the song goes there once; the screen stays for more turns.
-    ui.scrub_rested(SETTLE);
-    assert_eq!(ui.scrub_due(&m), Some(Effect::SeekTo(65_000)));
-    assert_eq!(ui.scrub_due(&m), None);
-    assert!(ui.scrubbing(&m));
-    // Back goes back to where the song was.
-    m.position_ms = 65_000;
+    // The second the same way moves two seconds, at once.
     assert_eq!(
-        ui.model_action(&mut m, Action::Back),
-        Effect::SeekTo(60_000)
+        ui.model_action(&mut m, Action::WheelClockwise(1)),
+        Effect::SeekTo(62_000)
     );
-    assert!(!ui.scrubbing(&m));
-    // Opened again and left alone, it closes by itself.
-    for _ in 0..3 {
-        ui.model_action(&mut m, Action::WheelCounterClockwise(1));
-    }
-    assert_eq!(ui.scrub_target(&m), Some(63_000));
-    ui.scrub_rested(CLOSE);
-    assert_eq!(ui.scrub_due(&m), Some(Effect::SeekTo(63_000)));
-    assert_eq!(ui.scrub_due(&m), Some(Effect::None));
-    assert!(!ui.scrubbing(&m));
+    assert_eq!(ui.scrub_steps(), 1);
+    assert!(ui.scrub_target(&m).is_none(), "no seek screen");
+    // Scrubbing goes on: every detent moves; a quick turn five seconds; back again.
+    m.position_ms = 62_000;
+    assert_eq!(
+        ui.model_action(&mut m, Action::WheelClockwise(2)),
+        Effect::SeekTo(67_000)
+    );
+    m.position_ms = 67_000;
+    assert_eq!(
+        ui.model_action(&mut m, Action::WheelCounterClockwise(1)),
+        Effect::SeekTo(65_000)
+    );
+    // Rested: one detent alone does nothing again.
+    ui.scrub_rested(LIVE_GAP);
+    assert_eq!(
+        ui.model_action(&mut m, Action::WheelClockwise(1)),
+        Effect::None
+    );
+    // Never before the start.
+    m.position_ms = 1_000;
+    assert_eq!(
+        ui.model_action(&mut m, Action::WheelCounterClockwise(1)),
+        Effect::None,
+        "a turn back counts afresh"
+    );
+    assert_eq!(
+        ui.model_action(&mut m, Action::WheelCounterClockwise(1)),
+        Effect::SeekTo(0)
+    );
 }
 
-/// Fork: detents far apart, or turning back and forth, never open the seek screen.
+/// Fork: detents far apart, or turning back and forth, never start scrubbing.
 #[test]
-fn slow_or_wavering_detents_do_not_open_the_scrub() {
-    use crate::scrub::ARM_GAP;
+fn slow_or_wavering_detents_do_not_scrub() {
+    use crate::wheel_scrub::ARM_GAP;
     let mut ui = radios();
     let mut m = app(Screen::NowPlaying);
     for _ in 0..4 {
-        ui.model_action(&mut m, Action::WheelClockwise(1));
-        ui.model_action(&mut m, Action::WheelCounterClockwise(1));
+        assert_eq!(
+            ui.model_action(&mut m, Action::WheelClockwise(1)),
+            Effect::None
+        );
+        assert_eq!(
+            ui.model_action(&mut m, Action::WheelCounterClockwise(1)),
+            Effect::None
+        );
     }
-    assert!(ui.scrub_target(&m).is_none());
     for _ in 0..4 {
-        ui.model_action(&mut m, Action::WheelClockwise(1));
+        assert_eq!(
+            ui.model_action(&mut m, Action::WheelClockwise(1)),
+            Effect::None
+        );
         let (at, way, count) = ui.scrub_arm.unwrap();
         ui.scrub_arm = Some((at - ARM_GAP, way, count));
     }
-    assert!(ui.scrub_target(&m).is_none());
+    assert_eq!(ui.scrub_steps(), 0);
 }
 
 /// Fork: a station has nothing to scrub: the wheel stays the volume.
@@ -10376,7 +10382,7 @@ fn a_station_keeps_the_wheel_as_the_volume() {
             Effect::AdjustVolume(2)
         );
     }
-    assert!(ui.scrub_target(&m).is_none());
+    assert_eq!(ui.scrub_steps(), 0);
 }
 
 /// Fork: a real spin scrubs fast, a twentieth of the song a jump at most every 150 ms, as a fast
@@ -10387,25 +10393,38 @@ fn a_fast_spin_jumps_through_the_song() {
     let mut ui = radios();
     let mut m = app(Screen::NowPlaying);
     m.position_ms = 0;
-    for _ in 0..3 {
-        ui.model_action(&mut m, Action::WheelClockwise(3));
-    }
-    // 200 s: 10 s a jump; the opening detent jumped once, the next two came too soon.
-    assert_eq!(ui.scrub_target(&m), Some(10_000));
+    assert_eq!(
+        ui.model_action(&mut m, Action::WheelClockwise(3)),
+        Effect::None
+    );
+    // 200 s: 10 s a jump.
+    assert_eq!(
+        ui.model_action(&mut m, Action::WheelClockwise(3)),
+        Effect::SeekTo(10_000)
+    );
+    m.position_ms = 10_000;
+    assert_eq!(
+        ui.model_action(&mut m, Action::WheelClockwise(3)),
+        Effect::None,
+        "too soon after the last jump"
+    );
     ui.scrub_rested(Duration::from_millis(200));
-    ui.model_action(&mut m, Action::WheelClockwise(3));
-    assert_eq!(ui.scrub_target(&m), Some(20_000));
-    // Fast scrubbing stays: a slow detent still jumps.
+    assert_eq!(
+        ui.model_action(&mut m, Action::WheelClockwise(1)),
+        Effect::SeekTo(20_000),
+        "fast scrubbing stays for a slow detent"
+    );
+    m.position_ms = 20_000;
+    assert_eq!(
+        ui.model_action(&mut m, Action::WheelCounterClockwise(3)),
+        Effect::SeekTo(10_000),
+        "turning back jumps at once"
+    );
+    m.position_ms = 195_000;
     ui.scrub_rested(Duration::from_millis(200));
-    ui.model_action(&mut m, Action::WheelClockwise(1));
-    assert_eq!(ui.scrub_target(&m), Some(30_000));
-    // Turning back jumps at once.
-    ui.model_action(&mut m, Action::WheelCounterClockwise(3));
-    assert_eq!(ui.scrub_target(&m), Some(20_000));
-    // Never past the end.
-    for _ in 0..40 {
-        ui.scrub_rested(Duration::from_millis(200));
-        ui.model_action(&mut m, Action::WheelClockwise(4));
-    }
-    assert_eq!(ui.scrub_target(&m), Some(199_999));
+    assert_eq!(
+        ui.model_action(&mut m, Action::WheelClockwise(4)),
+        Effect::SeekTo(199_999),
+        "never past the end"
+    );
 }
