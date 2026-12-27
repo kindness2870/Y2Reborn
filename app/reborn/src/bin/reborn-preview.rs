@@ -2512,7 +2512,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             0,
         )?;
     }
-    write("03b-boot-failed", &reborn_ui::boot_failure_screen(), 0)?;
+    write(
+        "03b-boot-failed",
+        &reborn_ui::boot_failure_screen("rescue_s1"),
+        0,
+    )?;
     // Shutdown sequence, one frame per stage.
     let plan = reborn_ui::shutdown_plan(false);
     let closing = reborn_ui::closing_label(false, false);
@@ -2578,6 +2582,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for (i, line) in reborn_ui::BOOT_FAILURE_LABELS.iter().enumerate() {
         texts.push((*line, reborn_ui::failure_line_y(i)));
     }
+    for f in reborn_ui::BOOT_FAILURES
+        .iter()
+        .filter(|f| !f.reason.is_empty())
+    {
+        texts.push((f.reason, reborn_ui::failure_reason_y()));
+    }
     let mut seen = vec![];
     texts.retain(|t| {
         let fresh = !seen.contains(&(t.0, t.1.to_bits()));
@@ -2597,6 +2607,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "token": p.token, "label": p.label, "fill_permille": p.fill_permille,
             })).collect::<Vec<_>>(),
             "failure_tokens": reborn_ui::BOOT_FAILURE_TOKENS,
+            "failures": reborn_ui::BOOT_FAILURES.iter().map(|f| json!({
+                "token": f.token, "reason": f.reason, "y": reborn_ui::failure_reason_y(),
+            })).collect::<Vec<_>>(),
             "failure_lines": reborn_ui::BOOT_FAILURE_LABELS.iter().enumerate().map(|(i, text)| json!({
                 "text": text,
                 "y": reborn_ui::failure_line_y(i),

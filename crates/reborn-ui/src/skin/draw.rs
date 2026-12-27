@@ -1012,7 +1012,9 @@ impl Marquees {
             .texts
             .values()
             .filter(|(_, seen, _)| now - *seen < 0.5)
-            .fold((0f32, 0f32), |(s, l), (since, _, t)| (s.max(*since), l.max(*t)));
+            .fold((0f32, 0f32), |(s, l), (since, _, t)| {
+                (s.max(*since), l.max(*t))
+            });
         let round = MARQUEE_REST + longest / MARQUEE_SPEED;
         let phase = (now - start).max(0.) % round;
         ((phase - MARQUEE_REST).max(0.) * MARQUEE_SPEED)

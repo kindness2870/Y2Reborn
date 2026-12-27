@@ -2193,7 +2193,10 @@ fn moving_texts_set_off_together_and_wait_for_the_longest() {
     assert_eq!(frame(3.), (30., 30.), "and set off together");
     // The short one has come round (2 s rest + 130 px at 30 px/s) and waits at its start.
     let (a, b) = frame(8.);
-    assert_eq!(a, short, "the short line waits, one round on: its start again");
+    assert_eq!(
+        a, short,
+        "the short line waits, one round on: its start again"
+    );
     assert!(b > a && b < long);
     // The next round starts both together, once the longest has come round.
     let round = 2. + long / 30.;
@@ -2231,12 +2234,18 @@ fn cover_flow_and_lists_take_the_skins_missing_cover_and_shuffle_pictures() {
             .filter(|q| q.tex == reborn_graphics::Tex::Skin && q.src == src)
             .count()
     };
-    assert!(uses(&ui, &m, shuffle) >= 2, "Shuffle All: cover and reflection");
+    assert!(
+        uses(&ui, &m, shuffle) >= 2,
+        "Shuffle All: cover and reflection"
+    );
     assert_eq!(uses(&ui, &m, none), 0, "covers still loading");
     for t in &tracks {
         ui.mark_cover_missing(crate::components::art_key(t));
     }
-    assert!(uses(&ui, &m, none) >= 4, "both albums: covers and reflections");
+    assert!(
+        uses(&ui, &m, none) >= 4,
+        "both albums: covers and reflections"
+    );
     // The songs list draws the same picture for a song without a cover.
     let m = model(Screen::Tracks);
     assert!(uses(&ui, &m, none) >= 1, "the songs list");
@@ -2246,7 +2255,14 @@ fn cover_flow_and_lists_take_the_skins_missing_cover_and_shuffle_pictures() {
     let rows = |ui: &Ui| uses(ui, &model(Screen::Tracks), none);
     let both = rows(&ui);
     ui.cover_found(first);
-    assert!(rows(&ui) < both, "a found cover is no longer drawn as missing");
+    assert!(
+        rows(&ui) < both,
+        "a found cover is no longer drawn as missing"
+    );
     ui.forget_missing_covers();
-    assert_eq!(rows(&ui), 0, "after a library change every cover is looked for again");
+    assert_eq!(
+        rows(&ui),
+        0,
+        "after a library change every cover is looked for again"
+    );
 }

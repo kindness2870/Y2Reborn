@@ -505,10 +505,7 @@ fn skinned_overlays(
             }
             None => {
                 let at = c.draw.len();
-                let rows: Vec<SheetRow> = rows
-                    .iter()
-                    .map(SheetRow::from_item)
-                    .collect();
+                let rows: Vec<SheetRow> = rows.iter().map(SheetRow::from_item).collect();
                 if *dialog {
                     components::dialog(c, title, body, &rows, *focus, *danger);
                 } else {
@@ -654,10 +651,7 @@ fn modal(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track]) {
     let (title, body) = ui.modal_copy(m);
     let rows = ui.modal_rows_public(m, tracks);
     let focus = m.navigation.modal_focus.min(rows.len().saturating_sub(1));
-    let sheet: Vec<SheetRow> = rows
-        .iter()
-        .map(SheetRow::from_item)
-        .collect();
+    let sheet: Vec<SheetRow> = rows.iter().map(SheetRow::from_item).collect();
     match &m.navigation.modal {
         Some(Modal::Confirm(action)) => {
             let danger = crate::confirm_is_danger(*action);

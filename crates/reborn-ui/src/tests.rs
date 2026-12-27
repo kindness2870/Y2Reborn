@@ -10233,7 +10233,11 @@ fn library_lists_remember_their_row_going_forward_too() {
     Ui::back(&mut m);
     assert_eq!(m.screen, Screen::Home);
     Ui::go(&mut m, Screen::Artists, "");
-    assert_eq!((m.navigation.focus, m.navigation.scroll), (37, 30), "back at the artist left");
+    assert_eq!(
+        (m.navigation.focus, m.navigation.scroll),
+        (37, 30),
+        "back at the artist left"
+    );
     // Home's own button keeps it too.
     m.navigation.focus = 12;
     Ui::home(&mut m);
@@ -10262,11 +10266,17 @@ fn library_lists_remember_their_row_going_forward_too() {
 fn favorites_rows_carry_a_heart() {
     use crate::canvas::Icon;
     use crate::components::favorite_icon;
-    assert_eq!(favorite_icon("fav_toggle", "Add to Favorites"), Some(Icon::Heart));
+    assert_eq!(
+        favorite_icon("fav_toggle", "Add to Favorites"),
+        Some(Icon::Heart)
+    );
     assert_eq!(
         favorite_icon("fav_toggle", "Remove from Favorites"),
         Some(Icon::HeartOn)
     );
-    assert_eq!(favorite_icon("radio_favorite", "Add to Favorites"), Some(Icon::Heart));
+    assert_eq!(
+        favorite_icon("radio_favorite", "Add to Favorites"),
+        Some(Icon::Heart)
+    );
     assert_eq!(favorite_icon("play_next", "Play Next"), None);
 }
