@@ -1,4 +1,4 @@
-//! Settings → Library → Storage: a card per volume with its bar split by what fills it (music,
+//! Settings → Music & Storage → Storage: a card per volume with its bar split by what fills it (music,
 //! audiobooks, films, other), a legend with size, count and play time, and the actions below.
 use crate::{
     canvas::{Canvas, Icon, Moving},
@@ -18,6 +18,7 @@ use std::ops::Range;
 
 const MUSIC: u32 = 0x6EA0FFFF;
 const BOOKS: u32 = 0xE8A23CFF;
+const PODCASTS: u32 = 0x5CCB7AFF;
 const VIDEOS: u32 = 0xB48CFFFF;
 const OTHER: u32 = 0x8A90A0FF;
 
@@ -290,9 +291,9 @@ fn missing_note(m: &AppModel, internal: bool) -> &'static str {
     match snapshot.storage.sd {
         SdCard::Error => "Card can't be read",
         SdCard::NeedsRepair => "Needs repair · Check it on a computer",
-        SdCard::CheckTimedOut => "Check took too long · Insert it again",
+        SdCard::CheckTimedOut => "Check timed out · Reinsert the card",
         // Lent to the computer (SD Card as a USB Stick): there, not missing.
-        SdCard::OnComputer => "On the computer · Eject it there",
+        SdCard::OnComputer => "Eject the card on your computer",
         // Not reported by the platform yet: the page's own fact reads the same.
         SdCard::Unknown => "Checking…",
         SdCard::Absent => "No SD card",
@@ -318,6 +319,7 @@ fn entries(kinds: &Kinds, other: u64) -> Vec<Entry> {
         detail: detail(count, share, timed),
     };
     let (music, books, videos) = (&kinds.music, &kinds.books, &kinds.videos);
+    let podcasts = &kinds.podcasts;
     let mut list = vec![
         kind(
             "Music",
@@ -331,6 +333,13 @@ fn entries(kinds: &Kinds, other: u64) -> Vec<Entry> {
             BOOKS,
             books,
             components::count(books.count, "book", "books"),
+            true,
+        ),
+        kind(
+            "Podcasts",
+            PODCASTS,
+            podcasts,
+            components::count(podcasts.count, "episode", "episodes"),
             true,
         ),
         kind(

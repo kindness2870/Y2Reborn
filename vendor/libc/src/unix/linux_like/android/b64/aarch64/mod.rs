@@ -2,8 +2,6 @@ use crate::off64_t;
 use crate::prelude::*;
 
 pub type wchar_t = u32;
-pub type __u64 = c_ulonglong;
-pub type __s64 = c_longlong;
 
 s! {
     pub struct stat {
@@ -14,10 +12,10 @@ s! {
         pub st_uid: crate::uid_t,
         pub st_gid: crate::gid_t,
         pub st_rdev: crate::dev_t,
-        __pad1: c_ulong,
+        __pad1: Padding<c_ulong>,
         pub st_size: off64_t,
         pub st_blksize: c_int,
-        __pad2: c_int,
+        __pad2: Padding<c_int>,
         pub st_blocks: c_long,
         pub st_atime: crate::time_t,
         pub st_atime_nsec: c_long,
@@ -25,10 +23,11 @@ s! {
         pub st_mtime_nsec: c_long,
         pub st_ctime: crate::time_t,
         pub st_ctime_nsec: c_long,
-        __unused4: c_uint,
-        __unused5: c_uint,
+        __unused4: Padding<c_uint>,
+        __unused5: Padding<c_uint>,
     }
 
+    // FIXME(1.0,deprecate): lfs binding to be removed
     pub struct stat64 {
         pub st_dev: crate::dev_t,
         pub st_ino: crate::ino_t,
@@ -37,10 +36,10 @@ s! {
         pub st_uid: crate::uid_t,
         pub st_gid: crate::gid_t,
         pub st_rdev: crate::dev_t,
-        __pad1: c_ulong,
+        __pad1: Padding<c_ulong>,
         pub st_size: off64_t,
         pub st_blksize: c_int,
-        __pad2: c_int,
+        __pad2: Padding<c_int>,
         pub st_blocks: c_long,
         pub st_atime: crate::time_t,
         pub st_atime_nsec: c_long,
@@ -48,8 +47,8 @@ s! {
         pub st_mtime_nsec: c_long,
         pub st_ctime: crate::time_t,
         pub st_ctime_nsec: c_long,
-        __unused4: c_uint,
-        __unused5: c_uint,
+        __unused4: Padding<c_uint>,
+        __unused5: Padding<c_uint>,
     }
 
     pub struct user_regs_struct {
@@ -64,6 +63,9 @@ s! {
         pub uc_link: *mut ucontext_t,
         pub uc_stack: crate::stack_t,
         pub uc_sigmask: crate::sigset_t,
+        /* The kernel adds extra padding after uc_sigmask to match
+         * glibc sigset_t on ARM64. */
+        __padding: Padding<[c_char; 128 - size_of::<crate::sigset_t>()]>,
         pub uc_mcontext: mcontext_t,
     }
 
@@ -74,11 +76,11 @@ s! {
         pub sp: c_ulonglong,
         pub pc: c_ulonglong,
         pub pstate: c_ulonglong,
-        __reserved: [u64; 512],
+        __reserved: Padding<[u64; 512]>,
     }
 
     pub struct user_fpsimd_struct {
-        pub vregs: [crate::__uint128_t; 32],
+        pub vregs: [u128; 32],
         pub fpsr: u32,
         pub fpcr: u32,
     }
@@ -210,6 +212,10 @@ pub const SYS_umount2: c_long = 39;
 pub const SYS_mount: c_long = 40;
 pub const SYS_pivot_root: c_long = 41;
 pub const SYS_nfsservctl: c_long = 42;
+pub const SYS_statfs: c_long = 43;
+pub const SYS_fstatfs: c_long = 44;
+pub const SYS_truncate: c_long = 45;
+pub const SYS_ftruncate: c_long = 46;
 pub const SYS_fallocate: c_long = 47;
 pub const SYS_faccessat: c_long = 48;
 pub const SYS_chdir: c_long = 49;
@@ -234,6 +240,7 @@ pub const SYS_pread64: c_long = 67;
 pub const SYS_pwrite64: c_long = 68;
 pub const SYS_preadv: c_long = 69;
 pub const SYS_pwritev: c_long = 70;
+pub const SYS_sendfile: c_long = 71;
 pub const SYS_pselect6: c_long = 72;
 pub const SYS_ppoll: c_long = 73;
 pub const SYS_signalfd4: c_long = 74;
@@ -241,6 +248,8 @@ pub const SYS_vmsplice: c_long = 75;
 pub const SYS_splice: c_long = 76;
 pub const SYS_tee: c_long = 77;
 pub const SYS_readlinkat: c_long = 78;
+pub const SYS_newfstatat: c_long = 79;
+pub const SYS_fstat: c_long = 80;
 pub const SYS_sync: c_long = 81;
 pub const SYS_fsync: c_long = 82;
 pub const SYS_fdatasync: c_long = 83;
@@ -383,6 +392,7 @@ pub const SYS_keyctl: c_long = 219;
 pub const SYS_clone: c_long = 220;
 pub const SYS_execve: c_long = 221;
 pub const SYS_mmap: c_long = 222;
+pub const SYS_fadvise64: c_long = 223;
 pub const SYS_swapon: c_long = 224;
 pub const SYS_swapoff: c_long = 225;
 pub const SYS_mprotect: c_long = 226;
@@ -436,6 +446,9 @@ pub const SYS_pkey_mprotect: c_long = 288;
 pub const SYS_pkey_alloc: c_long = 289;
 pub const SYS_pkey_free: c_long = 290;
 pub const SYS_statx: c_long = 291;
+pub const SYS_io_pgetevents: c_long = 292;
+pub const SYS_rseq: c_long = 293;
+pub const SYS_kexec_file_load: c_long = 294;
 pub const SYS_pidfd_send_signal: c_long = 424;
 pub const SYS_io_uring_setup: c_long = 425;
 pub const SYS_io_uring_enter: c_long = 426;
@@ -463,7 +476,21 @@ pub const SYS_memfd_secret: c_long = 447;
 pub const SYS_process_mrelease: c_long = 448;
 pub const SYS_futex_waitv: c_long = 449;
 pub const SYS_set_mempolicy_home_node: c_long = 450;
-pub const SYS_syscalls: c_long = 451;
+pub const SYS_cachestat: c_long = 451;
+pub const SYS_fchmodat2: c_long = 452;
+pub const SYS_map_shadow_stack: c_long = 453;
+pub const SYS_futex_wake: c_long = 454;
+pub const SYS_futex_wait: c_long = 455;
+pub const SYS_futex_requeue: c_long = 456;
+pub const SYS_statmount: c_long = 457;
+pub const SYS_listmount: c_long = 458;
+pub const SYS_lsm_get_self_attr: c_long = 459;
+pub const SYS_lsm_set_self_attr: c_long = 460;
+pub const SYS_lsm_list_modules: c_long = 461;
+
+/// Constants may change across releases. See the [usage guidelines](crate#usage-guidelines)
+/// for details.
+pub const SYS_syscalls: c_long = 462;
 
 pub const PROT_BTI: c_int = 0x10;
 pub const PROT_MTE: c_int = 0x20;

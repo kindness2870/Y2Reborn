@@ -1,0 +1,7 @@
+Platinum 8 skin for Y2Reborn.
+
+All images were drawn from scratch with code for this skin (see unix-src/gen_mac.py) and are
+released under CC0 1.0 (public domain). The look is inspired by the Mac OS 8 Platinum appearance; it contains
+no logos, mascots, icons, wallpapers or fonts from that system.
+
+Fonts: X11-Regular and X11-Bold under the Adobe/DEC X11 licence (fonts/LICENSE-X11.txt); Noto Sans Mono under the SIL Open Font License 1.1 (fonts/Noto-OFL.txt).

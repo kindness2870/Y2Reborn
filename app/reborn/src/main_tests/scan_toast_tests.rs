@@ -16,15 +16,15 @@ fn a_scan_the_player_starts_is_silent_unless_it_read_new_songs() {
 fn a_scan_the_owner_asked_for_is_answered() {
     assert_eq!(
         scan_toast(0, 0, true).as_deref(),
-        Some("Scan finished. No music found.")
+        Some("Scan complete. No music found.")
     );
     assert_eq!(
         scan_toast(1, 0, true).as_deref(),
-        Some("Scan finished. 1 song in your library.")
+        Some("Scan complete. 1 song in your library.")
     );
     assert_eq!(
         scan_toast(745, 0, true).as_deref(),
-        Some("Scan finished. 745 songs in your library.")
+        Some("Scan complete. 745 songs in your library.")
     );
     assert_eq!(
         scan_toast(745, 3, true).as_deref(),
@@ -43,6 +43,6 @@ fn new_songs_never_count_more_than_the_library_holds() {
     assert_eq!(scan_toast(1, 1, false), None);
     assert_eq!(
         scan_toast(1, 1, true).as_deref(),
-        Some("Scan finished. 1 song in your library.")
+        Some("Scan complete. 1 song in your library.")
     );
 }

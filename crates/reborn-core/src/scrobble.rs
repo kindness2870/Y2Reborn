@@ -7,7 +7,7 @@
 //! play is one queue occurrence; returning to its start (repeat, Previous)
 //! begins a new play. Internet radio, FM and untagged files never count.
 //! Pure logic: the player feeds observations, nothing here does I/O.
-use crate::Track;
+use crate::{listening::Span, Track};
 use serde::{Deserialize, Serialize};
 
 /// Shortest track that can count (Last.fm).
@@ -129,6 +129,21 @@ struct Current {
     last_mono_ms: u64,
     heard_ms: u64,
     counted: bool,
+    /// Where it was when this play began (not the start after a restart of the player).
+    start_ms: u64,
+}
+impl Current {
+    fn span(&self, number: u64) -> Span {
+        Span {
+            number,
+            start_ms: self.start_ms,
+            end_ms: self.last_position_ms,
+            heard_ms: self.heard_ms,
+            duration_ms: self.duration_ms,
+            started_unix: self.started_unix,
+            started_mono_ms: self.started_mono_ms,
+        }
+    }
 }
 
 /// Follows the occurrence playing now and says when it counts.
@@ -136,12 +151,22 @@ struct Current {
 pub struct Tracker {
     current: Option<Current>,
     plays: u64,
+    /// The play that ended last, until it is taken.
+    ended: Option<Span>,
 }
 impl Tracker {
     /// Changes whenever a new play begins (another occurrence, or the same
     /// one from its start again).
     pub fn play_number(&self) -> u64 {
         self.plays
+    }
+    /// The play that is over (another began, or nothing plays), once.
+    pub fn take_ended(&mut self) -> Option<Span> {
+        self.ended.take()
+    }
+    /// The play going on, as far as it is.
+    pub fn span(&self) -> Option<Span> {
+        self.current.as_ref().map(|c| c.span(self.plays))
     }
     /// One observation: the queue occurrence and track playing (if any),
     /// whether audio is actually playing, its position, a monotonic clock and
@@ -156,7 +181,7 @@ impl Tracker {
         now_unix: Option<i64>,
     ) -> Option<Counted> {
         let Some((entry, track)) = now else {
-            self.current = None;
+            self.end();
             return None;
         };
         let restart = self.current.as_ref().is_some_and(|c| {
@@ -166,6 +191,7 @@ impl Tracker {
                 && position_ms < c.last_position_ms
         });
         if restart || self.current.as_ref().is_none_or(|c| c.entry != entry) {
+            self.end();
             self.plays = self.plays.wrapping_add(1);
             self.current = Some(Current {
                 entry,
@@ -178,6 +204,7 @@ impl Tracker {
                 last_mono_ms: now_mono_ms,
                 heard_ms: 0,
                 counted: false,
+                start_ms: position_ms,
             });
             return None;
         }
@@ -203,6 +230,11 @@ impl Tracker {
             started_unix: c.started_unix,
             started_mono_ms: c.started_mono_ms,
         })
+    }
+    fn end(&mut self) {
+        if let Some(c) = self.current.take() {
+            self.ended = Some(c.span(self.plays));
+        }
     }
 }
 
@@ -348,6 +380,27 @@ mod tests {
         // No queue entry (stopped): forgotten.
         assert_eq!(tr.observe(None, false, 0, clock, None), None);
         assert!(tr.current.is_none());
+    }
+
+    #[test]
+    fn a_play_that_ended_says_how_far_it_went() {
+        let t = track(60_000);
+        let mut tr = Tracker::default();
+        let mut clock = 0;
+        run(&mut tr, 1, &t, &mut clock, 20_000, 60_000);
+        assert_eq!(tr.take_ended(), None);
+        let first = tr.play_number();
+        run(&mut tr, 2, &t, &mut clock, 0, 10_000);
+        let ended = tr.take_ended().unwrap();
+        assert_eq!((ended.number, ended.start_ms), (first, 20_000));
+        assert!(ended.reached_end(0) && ended.heard_ms > 35_000);
+        assert_eq!(tr.take_ended(), None, "told once");
+        // Skipped after ten seconds, and still known while it plays.
+        assert_eq!(tr.span().map(|s| s.number), Some(tr.play_number()));
+        tr.observe(None, false, 0, clock, None);
+        let ended = tr.take_ended().unwrap();
+        assert!(!ended.reached_end(0) && ended.heard_ms <= 10_000);
+        assert!(tr.span().is_none());
     }
 
     #[test]

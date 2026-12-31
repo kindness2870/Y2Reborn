@@ -668,7 +668,7 @@ fn run(url: &str, mut pipe: std::fs::File, shared: &Shared) {
             }
             Receive::Playlist(_) => {
                 return set(StreamState::Failed(
-                    "The station's address leads nowhere.".into(),
+                    "Can't find the station at this address.".into(),
                 ))
             }
             Receive::Unsupported(reason) => return set(StreamState::Failed(reason)),
@@ -735,7 +735,7 @@ fn receive(url: &str, pipe: &mut std::fs::File, shared: &Shared) -> Receive {
     if !(200..300).contains(&response.status) {
         finish(shared);
         return if response.status == 404 || response.status == 410 {
-            Receive::Unsupported("The station is gone (address not found).".into())
+            Receive::Unsupported("Station address not found.".into())
         } else {
             Receive::Ended {
                 played: Duration::ZERO,
@@ -761,7 +761,9 @@ fn receive(url: &str, pipe: &mut std::fs::File, shared: &Shared) -> Receive {
         if is_hls(&text) || kind.contains("dash") {
             // BBC stations, for example, stream only this way now.
             return Receive::Unsupported(
-                "This station only streams as HLS/DASH, which isn't supported yet.".into(),
+                "This station only offers HLS or DASH streams. Reborn can't play these \
+                     formats yet."
+                    .into(),
             );
         }
         return match parse_playlist(&text).into_iter().next() {
@@ -771,7 +773,9 @@ fn receive(url: &str, pipe: &mut std::fs::File, shared: &Shared) -> Receive {
     }
     if kind.starts_with("text/html") {
         finish(shared);
-        return Receive::Unsupported("That address is a web page, not a stream.".into());
+        return Receive::Unsupported(
+            "This address opens a web page. Use the audio stream address instead.".into(),
+        );
     }
     let mut filter = IcyFilter::new(response.metaint);
     let mut buffer = vec![0u8; 16384];
@@ -846,7 +850,7 @@ impl Directory {
             match fetch(&format!("https://{server}{path_and_query}")) {
                 Ok(bytes) => {
                     return serde_json::from_slice(&bytes)
-                        .map_err(|_| "The directory sent something unreadable.".into())
+                        .map_err(|_| "Couldn't read the station directory's response.".into())
                 }
                 Err(error) => last = error,
             }

@@ -1,0 +1,99 @@
+# An app submitted with the "Submit an app" form becomes a pull request by itself (docs/APP-STORE.md).
+#
+# The code comes from a stranger, so two jobs share the work:
+#   examine   fetches its source, builds it and runs it in the simulator. Its token can only read this public
+#             repository, it has no secret, and the build has no network.
+#   propose   may write. It takes the source alone from `examine`, checks every file again, builds and runs nothing,
+#             and opens the pull request or says in the issue what to fix.
+# Both run the scripts of main, never a script from a submission. Text of the issue reaches them only as the event
+# file, never through an expression in a shell line. No program made here reaches a player: the maintainer builds and
+# signs what is published.
+#
+# Needs once: a label `app`, and Settings > Actions > General > "Allow GitHub Actions to create and approve pull
+# requests" (as for skins).
+name: App submission
+
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: app-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  examine:
+    # An app's issue; a comment counts only from the person who submitted it, with /check in it.
+    if: >-
+      github.repository == 'SchulzCode/Y2Reborn' && !github.event.issue.pull_request
+      && github.event.issue.state == 'open' && contains(github.event.issue.labels.*.name, 'app')
+      && (github.event_name == 'issues'
+          || (github.event.comment.user.id == github.event.issue.user.id && startsWith(github.event.comment.body, '/check')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: Y2Reborn
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: SchulzCode/Y2Linux
+          path: Y2Linux
+          sparse-checkout: sdk
+          persist-credentials: false
+      - name: Packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gcc g++ gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
+            bubblewrap python3-cryptography
+          # Lets bubblewrap make its namespaces here, so that the build has no network and sees no other process.
+          sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build and try the app
+        working-directory: Y2Reborn
+        run: /usr/bin/python3 tools/apps/apps.py examine "$RUNNER_TEMP/result"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result
+          path: ${{ runner.temp }}/result
+          retention-days: 5
+
+  propose:
+    needs: examine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: Y2Reborn
+      - uses: actions/checkout@v4
+        with:
+          repository: SchulzCode/Y2Linux
+          path: Y2Linux
+          sparse-checkout: sdk
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: result
+          path: ${{ runner.temp }}/result
+      - name: Open the pull request, or say what to fix
+        working-directory: Y2Reborn
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends python3-cryptography
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          /usr/bin/python3 tools/apps/apps.py propose "$RUNNER_TEMP/result"

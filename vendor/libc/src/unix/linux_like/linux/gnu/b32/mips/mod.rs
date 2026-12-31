@@ -1,5 +1,8 @@
 use crate::prelude::*;
-use crate::{off64_t, off_t};
+use crate::{
+    off64_t,
+    off_t,
+};
 
 pub type wchar_t = i32;
 
@@ -11,7 +14,7 @@ s! {
         pub st_dev: crate::dev_t,
 
         #[cfg(not(gnu_time_bits64))]
-        st_pad1: [c_long; 3],
+        st_pad1: Padding<[c_long; 3]>,
 
         pub st_ino: crate::ino_t,
 
@@ -26,14 +29,14 @@ s! {
         pub st_rdev: crate::dev_t,
 
         #[cfg(not(gnu_file_offset_bits64))]
-        st_pad2: [c_long; 2],
+        st_pad2: Padding<[c_long; 2]>,
         #[cfg(all(not(gnu_time_bits64), gnu_file_offset_bits64))]
-        st_pad2: [c_long; 3],
+        st_pad2: Padding<[c_long; 3]>,
 
         pub st_size: off_t,
 
         #[cfg(not(gnu_file_offset_bits64))]
-        st_pad3: c_long,
+        st_pad3: Padding<c_long>,
 
         #[cfg(gnu_time_bits64)]
         pub st_blksize: crate::blksize_t,
@@ -42,25 +45,25 @@ s! {
 
         pub st_atime: crate::time_t,
         #[cfg(gnu_time_bits64)]
-        _atime_pad: c_int,
+        _atime_pad: Padding<c_int>,
         pub st_atime_nsec: c_long,
         pub st_mtime: crate::time_t,
         #[cfg(gnu_time_bits64)]
-        _mtime_pad: c_int,
+        _mtime_pad: Padding<c_int>,
         pub st_mtime_nsec: c_long,
         pub st_ctime: crate::time_t,
         #[cfg(gnu_time_bits64)]
-        _ctime_pad: c_int,
+        _ctime_pad: Padding<c_int>,
         pub st_ctime_nsec: c_long,
 
         #[cfg(not(gnu_time_bits64))]
         pub st_blksize: crate::blksize_t,
         #[cfg(all(not(gnu_time_bits64), gnu_file_offset_bits64))]
-        st_pad4: c_long,
+        st_pad4: Padding<c_long>,
         #[cfg(not(gnu_time_bits64))]
         pub st_blocks: crate::blkcnt_t,
         #[cfg(not(gnu_time_bits64))]
-        st_pad5: [c_long; 14],
+        st_pad5: Padding<[c_long; 14]>,
     }
 
     pub struct stat64 {
@@ -70,7 +73,7 @@ s! {
         pub st_dev: crate::dev_t,
 
         #[cfg(not(gnu_time_bits64))]
-        st_pad1: [c_long; 3],
+        st_pad1: Padding<[c_long; 3]>,
 
         pub st_ino: crate::ino64_t,
         pub st_mode: crate::mode_t,
@@ -84,7 +87,7 @@ s! {
         pub st_rdev: crate::dev_t,
 
         #[cfg(not(gnu_time_bits64))]
-        st_pad2: [c_long; 3],
+        st_pad2: Padding<[c_long; 3]>,
 
         pub st_size: off64_t,
 
@@ -95,25 +98,25 @@ s! {
 
         pub st_atime: crate::time_t,
         #[cfg(gnu_time_bits64)]
-        _atime_pad: c_int,
+        _atime_pad: Padding<c_int>,
         pub st_atime_nsec: c_long,
         pub st_mtime: crate::time_t,
         #[cfg(gnu_time_bits64)]
-        _mtime_pad: c_int,
+        _mtime_pad: Padding<c_int>,
         pub st_mtime_nsec: c_long,
         pub st_ctime: crate::time_t,
         #[cfg(gnu_time_bits64)]
-        _ctime_pad: c_int,
+        _ctime_pad: Padding<c_int>,
         pub st_ctime_nsec: c_long,
 
         #[cfg(not(gnu_time_bits64))]
         pub st_blksize: crate::blksize_t,
         #[cfg(not(gnu_time_bits64))]
-        st_pad3: c_long,
+        st_pad3: Padding<c_long>,
         #[cfg(not(gnu_time_bits64))]
         pub st_blocks: crate::blkcnt64_t,
         #[cfg(not(gnu_time_bits64))]
-        st_pad5: [c_long; 14],
+        st_pad5: Padding<[c_long; 14]>,
     }
 
     pub struct statfs {
@@ -129,7 +132,7 @@ s! {
 
         pub f_namelen: c_long,
         pub f_flags: c_long,
-        f_spare: [c_long; 5],
+        f_spare: Padding<[c_long; 5]>,
     }
 
     pub struct statfs64 {
@@ -147,43 +150,10 @@ s! {
         pub f_spare: [c_long; 5],
     }
 
-    pub struct statvfs64 {
-        pub f_bsize: c_ulong,
-        pub f_frsize: c_ulong,
-        pub f_blocks: u64,
-        pub f_bfree: u64,
-        pub f_bavail: u64,
-        pub f_files: u64,
-        pub f_ffree: u64,
-        pub f_favail: u64,
-        pub f_fsid: c_ulong,
-        __f_unused: c_int,
-        pub f_flag: c_ulong,
-        pub f_namemax: c_ulong,
-        __f_spare: [c_int; 6],
-    }
-
-    // FIXME(1.0): This should not implement `PartialEq`
-    #[allow(unpredictable_function_pointer_comparisons)]
-    pub struct sigaction {
-        pub sa_flags: c_int,
-        pub sa_sigaction: crate::sighandler_t,
-        pub sa_mask: crate::sigset_t,
-        pub sa_restorer: Option<extern "C" fn()>,
-        _resv: [c_int; 1],
-    }
-
     pub struct stack_t {
         pub ss_sp: *mut c_void,
         pub ss_size: size_t,
         pub ss_flags: c_int,
-    }
-
-    pub struct siginfo_t {
-        pub si_signo: c_int,
-        pub si_code: c_int,
-        pub si_errno: c_int,
-        pub _pad: [c_int; 29],
     }
 
     pub struct ipc_perm {
@@ -194,9 +164,9 @@ s! {
         pub cgid: crate::gid_t,
         pub mode: c_uint,
         pub __seq: c_ushort,
-        __pad1: c_ushort,
-        __unused1: c_ulong,
-        __unused2: c_ulong,
+        __pad1: Padding<c_ushort>,
+        __unused1: Padding<c_ulong>,
+        __unused2: Padding<c_ulong>,
     }
 
     pub struct shmid_ds {
@@ -208,34 +178,34 @@ s! {
         pub shm_cpid: crate::pid_t,
         pub shm_lpid: crate::pid_t,
         pub shm_nattch: crate::shmatt_t,
-        __unused4: c_ulong,
-        __unused5: c_ulong,
+        __unused4: Padding<c_ulong>,
+        __unused5: Padding<c_ulong>,
     }
 
     pub struct msqid_ds {
         pub msg_perm: crate::ipc_perm,
         #[cfg(all(not(gnu_time_bits64), target_endian = "big"))]
-        __glibc_reserved1: c_ulong,
+        __glibc_reserved1: Padding<c_ulong>,
         pub msg_stime: crate::time_t,
         #[cfg(all(not(gnu_time_bits64), target_endian = "little"))]
-        __glibc_reserved1: c_ulong,
+        __glibc_reserved1: Padding<c_ulong>,
         #[cfg(all(not(gnu_time_bits64), target_endian = "big"))]
-        __glibc_reserved2: c_ulong,
+        __glibc_reserved2: Padding<c_ulong>,
         pub msg_rtime: crate::time_t,
         #[cfg(all(not(gnu_time_bits64), target_endian = "little"))]
-        __glibc_reserved2: c_ulong,
+        __glibc_reserved2: Padding<c_ulong>,
         #[cfg(all(not(gnu_time_bits64), target_endian = "big"))]
-        __glibc_reserved3: c_ulong,
+        __glibc_reserved3: Padding<c_ulong>,
         pub msg_ctime: crate::time_t,
         #[cfg(target_endian = "little")]
-        __glibc_reserved3: c_ulong,
+        __glibc_reserved3: Padding<c_ulong>,
         __msg_cbytes: c_ulong,
         pub msg_qnum: crate::msgqnum_t,
         pub msg_qbytes: crate::msglen_t,
         pub msg_lspid: crate::pid_t,
         pub msg_lrpid: crate::pid_t,
-        __glibc_reserved4: c_ulong,
-        __glibc_reserved5: c_ulong,
+        __glibc_reserved4: Padding<c_ulong>,
+        __glibc_reserved5: Padding<c_ulong>,
     }
 
     pub struct flock {
@@ -247,7 +217,7 @@ s! {
         pub l_sysid: c_long,
         pub l_pid: crate::pid_t,
         #[cfg(not(gnu_file_offset_bits64))]
-        __glibc_reserved0: [c_long; 4],
+        __glibc_reserved0: Padding<[c_long; 4]>,
     }
 }
 
@@ -381,12 +351,10 @@ pub const SYS_modify_ldt: c_long = 4000 + 123;
 pub const SYS_adjtimex: c_long = 4000 + 124;
 pub const SYS_mprotect: c_long = 4000 + 125;
 pub const SYS_sigprocmask: c_long = 4000 + 126;
-#[deprecated(since = "0.2.70", note = "Functional up to 2.6 kernel")]
-pub const SYS_create_module: c_long = 4000 + 127;
+// 127 was SYS_create_module
 pub const SYS_init_module: c_long = 4000 + 128;
 pub const SYS_delete_module: c_long = 4000 + 129;
-#[deprecated(since = "0.2.70", note = "Functional up to 2.6 kernel")]
-pub const SYS_get_kernel_syms: c_long = 4000 + 130;
+// 130 was SYS_get_kernel_syms
 pub const SYS_quotactl: c_long = 4000 + 131;
 pub const SYS_getpgid: c_long = 4000 + 132;
 pub const SYS_fchdir: c_long = 4000 + 133;
@@ -442,8 +410,7 @@ pub const SYS_socket: c_long = 4000 + 183;
 pub const SYS_socketpair: c_long = 4000 + 184;
 pub const SYS_setresuid: c_long = 4000 + 185;
 pub const SYS_getresuid: c_long = 4000 + 186;
-#[deprecated(since = "0.2.70", note = "Functional up to 2.6 kernel")]
-pub const SYS_query_module: c_long = 4000 + 187;
+// 187 was SYS_query_module
 pub const SYS_poll: c_long = 4000 + 188;
 pub const SYS_nfsservctl: c_long = 4000 + 189;
 pub const SYS_setresgid: c_long = 4000 + 190;
@@ -761,36 +728,6 @@ pub const MAP_LOCKED: c_int = 0x8000;
 pub const MAP_POPULATE: c_int = 0x10000;
 pub const MAP_NONBLOCK: c_int = 0x20000;
 pub const MAP_STACK: c_int = 0x40000;
-
-pub const SOCK_STREAM: c_int = 2;
-pub const SOCK_DGRAM: c_int = 1;
-
-pub const SA_SIGINFO: c_int = 0x00000008;
-pub const SA_NOCLDWAIT: c_int = 0x00010000;
-
-pub const SIGEMT: c_int = 7;
-pub const SIGCHLD: c_int = 18;
-pub const SIGBUS: c_int = 10;
-pub const SIGTTIN: c_int = 26;
-pub const SIGTTOU: c_int = 27;
-pub const SIGXCPU: c_int = 30;
-pub const SIGXFSZ: c_int = 31;
-pub const SIGVTALRM: c_int = 28;
-pub const SIGPROF: c_int = 29;
-pub const SIGWINCH: c_int = 20;
-pub const SIGUSR1: c_int = 16;
-pub const SIGUSR2: c_int = 17;
-pub const SIGCONT: c_int = 25;
-pub const SIGSTOP: c_int = 23;
-pub const SIGTSTP: c_int = 24;
-pub const SIGURG: c_int = 21;
-pub const SIGIO: c_int = 22;
-pub const SIGSYS: c_int = 12;
-pub const SIGPOLL: c_int = 22;
-pub const SIGPWR: c_int = 19;
-pub const SIG_SETMASK: c_int = 3;
-pub const SIG_BLOCK: c_int = 0x1;
-pub const SIG_UNBLOCK: c_int = 0x2;
 
 pub const POLLWRNORM: c_short = 0x004;
 pub const POLLWRBAND: c_short = 0x100;

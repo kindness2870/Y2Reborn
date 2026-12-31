@@ -393,11 +393,17 @@ impl Runtime {
             self.model.position_ms = self.model.position_ms.saturating_sub(back);
             self.paused_at = None;
             self.load()
-        } else if self.resume_in_place() {
-            Ok(())
         } else {
-            self.load()
+            self.resume()
         }
+    }
+    /// Play from where the queue stands: in place, or from the start once it ran out (#319).
+    pub(crate) fn resume(&mut self) -> Result<(), String> {
+        if self.resume_in_place() {
+            return Ok(());
+        }
+        self.model.continue_after_run_out();
+        self.load()
     }
 
     pub(crate) fn finish_track(&mut self) -> Result<(), String> {
@@ -430,6 +436,8 @@ impl Runtime {
                     self.model.step(1);
                     self.load()
                 } else {
+                    self.model.run_out();
+                    self.checkpoint();
                     Ok(())
                 }
             }
@@ -514,7 +522,7 @@ impl Runtime {
         if lost.gave_up(now) {
             self.lost_peer = None;
             self.ui
-                .flash("Bluetooth headphones didn't come back. Press Play to use the player.");
+                .flash("Headphones didn't reconnect. Press Play to use the player's audio output.");
             self.log.emit(
                 Level::Info,
                 "audio",

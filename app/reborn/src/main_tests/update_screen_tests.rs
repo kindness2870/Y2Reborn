@@ -7,7 +7,12 @@ fn the_update_screen_never_stands_without_an_update_task() {
     // dropped and the screen stood at step 1 until a restart.
     assert!(update_screen_waits(true, false, None, None));
     assert!(update_screen_waits(true, false, Some(Refresh), None));
-    assert!(update_screen_waits(true, false, Some(ReportSend), None));
+    assert!(update_screen_waits(
+        true,
+        false,
+        Some(ReportSend(reborn_core::platform::ReportTopic::Other)),
+        None
+    ));
     // Queued behind another task, running, or restarting to install: fine.
     assert!(!update_screen_waits(
         true,

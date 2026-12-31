@@ -114,7 +114,7 @@ fn draw_book_speed(c: &mut Canvas, ui: &Ui, m: &AppModel) {
         x + 20.,
         y + 108.,
         w - 40.,
-        "Turn the wheel, then Select · Back cancels",
+        "Turn to choose · Select to confirm · Back to cancel",
         Face::R11,
         color::MUTED,
     );

@@ -1,6 +1,9 @@
-// Finds earlier issues that look like a new one, for a hint comment. No dependencies: the
+// Answers a new issue that asks something with a known answer (known-answers.js), and finds
+// earlier issues that look like it, for one comment. No dependencies: the
 // workflow passes GitHub's client in, and the scoring below is plain and tested by
 // tests/test_similar_issues.py.
+
+const { answer } = require('./known-answers.js');
 
 // Words that say nothing about the subject of an issue.
 const STOP = new Set(('a an and are as at be but by can could do does for from has have how i if in into is it its '
@@ -38,28 +41,33 @@ function similar(title, candidates, limit = 3) {
     .map((match) => match.issue);
 }
 
-/** The comment for the matches found. */
-function comment(matches) {
+/** The comment: the known answer, if there is one, and the matches found. */
+function comment(matches, known = null) {
   const lines = matches.map((issue) => {
     const state = issue.state === 'open' ? 'open' : 'closed';
     return `- [${issue.title}](${issue.html_url}) (${state})`;
   });
-  return [
-    'Thanks for writing in! These earlier issues look similar. This is an automatic hint, so it may be wrong:',
-    '',
-    ...lines,
-    '',
-    'If one of them is the same thing, please add your comment there and close this one. '
+  const parts = known
+    ? [known.end ? 'Thanks for writing in! Here is what helps most often:'
+      : 'Thanks for writing in! This is an automatic answer to a common question, so it may miss your point:', '', ...known.text, '',
+      known.end || "If this solves it, please close the issue. If it doesn't, just say what is different for you: a person reads every issue."]
+    : ['Thanks for writing in! These earlier issues look similar. This is an automatic hint, so it may be wrong:'];
+  if (lines.length) {
+    if (known) parts.push('', 'These earlier issues look similar:');
+    parts.push('', ...lines);
+  }
+  if (!known) {
+    parts.push('', 'If one of them is the same thing, please add your comment there and close this one. '
       + "Ideas that were asked before and won't be built are listed in "
-      + '[this page](https://github.com/SchulzCode/Y2Linux/blob/main/docs/NOT-PLANNED.md).',
-  ].join('\n');
+      + '[this page](https://github.com/SchulzCode/Y2Linux/blob/main/docs/NOT-PLANNED.md).');
+  }
+  return parts.join('\n');
 }
 
-/** Run for a newly opened issue: search both repositories by its words and comment when something fits. */
-async function run({ github, context }) {
-  const issue = context.payload.issue;
+/** Issues of both repositories that share words with this one's title. */
+async function search(github, issue) {
   const words = keywords(issue.title);
-  if (words.length < 2) return;
+  if (words.length < 2) return [];
   const found = new Map();
   for (const repo of ['SchulzCode/Y2Linux', 'SchulzCode/Y2Reborn']) {
     // Any of the words, in titles; the scoring decides what fits.
@@ -69,10 +77,22 @@ async function run({ github, context }) {
       if (item.html_url !== issue.html_url && !item.pull_request) found.set(item.html_url, item);
     }
   }
-  const matches = similar(issue.title, [...found.values()]);
-  if (!matches.length) return;
+  return similar(issue.title, [...found.values()]);
+}
+
+/** Run for a newly opened issue: one comment when there is a known answer or something similar. */
+async function run({ github, context }) {
+  const issue = context.payload.issue;
+  const known = answer(issue.title, issue.body);
+  let matches = [];
+  try {
+    matches = await search(github, issue);
+  } catch (error) {
+    if (!known) throw error;
+  }
+  if (!known && !matches.length) return;
   await github.rest.issues.createComment({
-    owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number, body: comment(matches),
+    owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number, body: comment(matches, known),
   });
 }
 

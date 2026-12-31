@@ -78,6 +78,8 @@ pub fn now_playing(
     // A book: the chapter as the title, then the book and its author.
     let book = crate::views_books::now(m);
     let (title, second, third) = match &book {
+        // One piece under the book's own name: said once.
+        Some(b) if b.chapter == b.book => (b.book.clone(), b.author.clone(), String::new()),
         Some(b) => (b.chapter.clone(), b.book.clone(), b.author.clone()),
         None => lines(ui, t),
     };
@@ -111,11 +113,11 @@ pub fn now_playing(
         && !m.sources.iter().any(|s| s.id == t.source_id && s.online);
     if source_offline || m.playback == PlaybackState::Error || starting(m) {
         let note = if source_offline {
-            "SD card removed · reinsert it"
+            "SD card removed · Reinsert the card"
         } else if m.playback == PlaybackState::Error && radio {
-            "Station stopped · choose it again"
+            "Station stopped · Select it again"
         } else if m.playback == PlaybackState::Error {
-            "No audio output · check headphones"
+            "No audio · Check headphones"
         } else if radio {
             "Tuning in…"
         } else {
@@ -178,11 +180,7 @@ pub fn now_playing(
             x,
             cy,
             458. - x,
-            &format!(
-                "{}  ·  {}",
-                crate::track_title(next),
-                crate::names_or_unknown(&next.artist)
-            ),
+            &format!("{}  ·  {}", crate::track_title(next), crate::track_by(next)),
             Face::R13,
             color::MUTED,
         );
@@ -476,7 +474,7 @@ pub(crate) fn lines(ui: &Ui, t: &Track) -> (String, String, String) {
         ),
         _ => (
             crate::track_title(t).to_owned(),
-            crate::names_or_unknown(&t.artist).into_owned(),
+            crate::track_by(t).into_owned(),
             crate::display_or_unknown(&t.album).to_owned(),
         ),
     }

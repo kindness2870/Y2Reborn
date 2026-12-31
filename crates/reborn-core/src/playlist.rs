@@ -76,7 +76,7 @@ impl Playlist {
                 .get(index)
                 .is_some_and(|e| e.location == location)
                 .then_some(())
-                .ok_or_else(|| "The playlist changed. Open it again and retry.".to_owned())
+                .ok_or_else(|| "This playlist changed. Reopen it and try again.".to_owned())
         };
         match edit {
             PlaylistEdit::Append(entries) => {

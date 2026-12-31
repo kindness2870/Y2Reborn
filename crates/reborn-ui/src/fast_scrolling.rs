@@ -3,10 +3,9 @@
 //! the letter stays after the last detent), and the switch Letters in Album Views. It is
 //! `Screen::Customize` with the filter `FAST_SCROLLING`, so a session saved here reads in older
 //! versions. Select on a card lets the wheel move it, live; Select or Back ends.
-use crate::canvas::Canvas;
 use crate::pages::{row, Page};
 use crate::selects::{range_slider_input, RangeAction};
-use crate::{Item, RowKind, Ui};
+use crate::{RowKind, Ui};
 use reborn_core::fast_scroll::{
     LETTERS_START_LEVELS, LETTERS_STAY_MAX_MS, LETTERS_STAY_MIN_MS, LETTERS_STAY_STEP_MS,
 };
@@ -37,7 +36,7 @@ pub(crate) fn rows(m: &AppModel) -> Page {
 }
 
 /// Where a card's knob stands, 0 to 1.
-pub(crate) fn fraction(f: FastScroll, key: &str) -> f32 {
+fn fraction(f: FastScroll, key: &str) -> f32 {
     match key {
         START => f32::from(f.level()) / f32::from(LETTERS_START_LEVELS - 1),
         _ => {
@@ -45,6 +44,17 @@ pub(crate) fn fraction(f: FastScroll, key: &str) -> f32 {
                 / f32::from(LETTERS_STAY_MAX_MS - LETTERS_STAY_MIN_MS)
         }
     }
+}
+
+/// Where the slider behind `key` stands, and whether the wheel moves it now.
+pub(crate) fn level(ui: &Ui, m: &AppModel, key: &str) -> Option<(f32, bool)> {
+    let slider = match key {
+        START => Slider::Start,
+        STAY => Slider::Stay,
+        _ => return None,
+    };
+    let adjusting = ui.adjusting_fast == Some(slider);
+    Some((fraction(m.settings.fast_scroll, key), adjusting))
 }
 
 /// The value on Buttons & Wheel's row.
@@ -118,31 +128,6 @@ impl Ui {
             }
         }
     }
-}
-
-/// The page: the two cards, then the switch and the line about the row in focus.
-pub(crate) fn draw(c: &mut Canvas, ui: &Ui, m: &AppModel, page: &Page, focus: usize, on: bool) {
-    let f = m.settings.fast_scroll;
-    let mut y = 38.;
-    let cards: Vec<&Item> = page.rows.iter().take(2).collect();
-    for (i, card) in cards.iter().enumerate() {
-        let adjusting =
-            ui.adjusting_fast == Some(if i == 0 { Slider::Start } else { Slider::Stay });
-        crate::views_settings::slider_card(
-            c,
-            ui,
-            y,
-            crate::views_settings::SliderCard {
-                label: &card.label,
-                value: &card.secondary,
-                fraction: fraction(f, &card.key),
-                focused: on && focus == i,
-                adjusting,
-            },
-        );
-        y += 92.;
-    }
-    crate::views_settings::rows_under_cards(c, ui, m, page, focus, on, (cards.len(), y));
 }
 
 #[cfg(test)]

@@ -100,7 +100,7 @@ impl Ui {
     /// The title and the line under it: the battery, or how to set the brightness.
     pub(crate) fn quick_menu_copy(&self, m: &AppModel) -> (String, String) {
         if self.adjusting_brightness {
-            let hint = "Turn the wheel, then Select";
+            let hint = "Turn the wheel, then press Select";
             return ("Quick Menu".into(), hint.into());
         }
         let b = m.platform.battery;

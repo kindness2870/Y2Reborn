@@ -1,10 +1,10 @@
-# Button Mapper: plan
+# Button Mapper
 
 Owner request 2026-11-13: a custom button mapper with an animated UI. Any button the Y2 has can be given any
 action Reborn has, in two stages (**screen on** and **screen off**). Presets, with **Reborn Default** (how the
 buttons work today) always there to go back to. Above all, nobody may lock themselves out of the player.
 
-Status: **phases 0-2 and most of 3 built (2026-11-13), owner test build; not published.** Assessed against
+In releases since Beta 9.3.29. Assessed against
 Beta 9.3.28. The owner left every decision in section 7 to the proposals ("do all as you think it is best").
 What was built differs from the first draft where section 8 says so.
 
@@ -126,7 +126,7 @@ screen (then it lights the screen first), whether it is "destructive" (never in 
 
 | Group | Commands |
 |---|---|
-| Navigation | Select, Back, Home, Up/scroll back, Down/scroll forward, Context menu (Options), Now Playing, Queue |
+| Navigation | Select, Back, Home, Up/scroll back, Down/scroll forward, Context menu (Options), Now Playing, Queue, Lyrics |
 | Playback | Play/Pause, Next, Previous, Seek forward, Seek back, Restart song, Stop, Shuffle on/off, Repeat (cycle), Shuffle Albums, Play something (shuffle all) |
 | Volume and sound | Volume up, Volume down, Mute, Next output (Bluetooth / wired / speaker), EQ on/off |
 | Books, radio, films | Next/previous chapter, Rewind 30 s, Speed (cycle), Next/previous station, FM ⇄ Internet, Favourite station |
@@ -204,7 +204,7 @@ Haptics), per the settings map rule. Rows: **Layout** (preset picker), **Screen 
 
 | Part | Where | Notes |
 |---|---|---|
-| Model | `reborn-core/src/buttons.rs` (+ `buttons_tests.rs`) | `Control`, `Gesture` (Press, Hold), `Layer`, `Command` (32 offered + the internal `RebornDefault`), `Layout` (`resolve` with Now Playing → Menus fallback, `check`, `changed`), presets (`built_in`, `ButtonSettings` with up to 4 own), `migrate` of the two older settings, `ButtonContext`. `NowPlayingWheel` / `ScreenOffButtons` moved here and stay readable for a rollback |
+| Model | `reborn-core/src/buttons.rs` (+ `buttons_tests.rs`) | `Control`, `Gesture` (Press, Hold), `Layer`, `Command` (37 offered + the internal `RebornDefault`), `Layout` (`resolve` with Now Playing → Menus fallback, `check`, `changed`), presets (`built_in`, `ButtonSettings` with up to 4 own), `migrate` of the two older settings, `ButtonContext`. `NowPlayingWheel` / `ScreenOffButtons` moved here and stay readable for a rollback |
 | Storage | `Settings::buttons` in the session | Not a separate `buttons.json`: the session is what Reset Settings and Restore Previous System already handle; additive, so an older Reborn ignores it. A stored binding Reborn does not know leaves that button as in Reborn Default |
 | Router | `reborn-platform/src/input.rs` `ActionRouter` | A button answers in the layer and layout it went down in; a press acts at the release unless the button has no hold and its command repeats (volume), then at once and on every repeat; holds act at the hold and repeat when their command repeats. Power and the keyboard keep their own code. All 45 earlier router tests pass unchanged with Reborn Default. `InputManager` reports holds and repeats for every button and takes the hold time; Power keeps 650 ms |
 | Pages | `reborn-ui/src/buttons_page.rs`, `views_buttons.rs` | Customize > Buttons (layout, In Menus, On Now Playing, Screen Off, Save/Discard or Delete, Hold Time, Wheel Click, Haptics); face pages draw the player with a gliding glow and a sliding card; Previous, Next, Play/Pause and volume pick themselves on a face page |

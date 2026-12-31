@@ -1,20 +1,18 @@
-//! The vibration motor (#28): the kernel's `regulator-haptic` force-feedback
-//! input on the MT6323 VIBR rail. One rumble effect is uploaded and replayed
+//! The vibration motor (#28), a force-feedback input the platform names. One rumble effect is uploaded and replayed
 //! for every tick; the kernel's memless timer ends it.
 //!
 //! The driver turns the magnitude into the rail voltage between 1.8 and
 //! 2.8 V, and the regulator rounds up to its next step: Light is 2.0 V,
 //! Strong is the stock vibrator's fixed 2.8 V.
-use std::fs::{self, File, OpenOptions};
+use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::io::AsRawFd;
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use crate::hardware;
 use reborn_core::{Haptics, WheelHaptics};
 
-const DEVICE_NAME: &str = "regulator-haptic";
 const EV_FF: u16 = 0x15;
 const FF_RUMBLE: u16 = 0x50;
 /// One tick: the stock firmware's key press (framework-res
@@ -56,19 +54,6 @@ pub fn due(last: Option<Instant>, now: Instant) -> bool {
     last.is_none_or(|last| now.saturating_duration_since(last) >= MIN_GAP)
 }
 
-/// The `/dev/input/eventN` of the motor, when the kernel has one.
-pub fn device() -> Option<PathBuf> {
-    fs::read_dir("/sys/class/input")
-        .ok()?
-        .filter_map(Result::ok)
-        .filter(|e| e.file_name().to_string_lossy().starts_with("event"))
-        .find(|e| {
-            fs::read_to_string(e.path().join("device/name"))
-                .is_ok_and(|name| name.trim() == DEVICE_NAME)
-        })
-        .map(|e| PathBuf::from("/dev/input").join(e.file_name()))
-}
-
 pub struct Motor {
     file: File,
     /// The uploaded effect and the magnitude it was uploaded with.
@@ -78,12 +63,11 @@ pub struct Motor {
 
 impl Motor {
     pub fn open() -> io::Result<Self> {
-        let path = device().ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
         let file = OpenOptions::new()
             .read(true)
             .write(true)
             .custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC)
-            .open(path)?;
+            .open(hardware::path(hardware::VIBRATION))?;
         Ok(Self {
             file,
             effect: None,

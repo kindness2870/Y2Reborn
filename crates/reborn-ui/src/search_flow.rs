@@ -166,15 +166,16 @@ impl Ui {
     /// The buttons in such a page's header (Play, Shuffle, Continue…): its
     /// first rows.
     pub(crate) fn header_lead(&self, m: &AppModel, tracks: &[Track]) -> usize {
-        const BUTTONS: [&str; 6] = [
+        const BUTTONS: [&str; 7] = [
             crate::play_options::PLAY_ALL,
             crate::play_options::SHUFFLE_ALL,
             "pl_play",
             "pl_shuffle",
             "book_resume",
             "book_restart",
+            "book_whole",
         ];
-        (0..2)
+        (0..3)
             .take_while(|&i| {
                 self.row_at(m, tracks, i)
                     .is_some_and(|r| BUTTONS.contains(&r.key.as_str()))
@@ -230,27 +231,43 @@ impl Ui {
     pub(crate) fn search_preview(&self, m: &AppModel, tracks: &[Track], n: usize) -> Vec<Item> {
         let mut catalog = self.catalog.borrow_mut();
         self.ensure_catalog(&mut catalog, m, tracks);
-        catalog
-            .rows
-            .iter()
-            .filter(|r| r.search_kind() == catalog::SearchKind::Result)
-            .take(n)
-            .map(|r| {
-                let mut item = r.item(tracks);
-                item.secondary = match r {
-                    catalog::Row::SearchSong(i) => {
-                        format!("Song · {}", names_or_unknown(&tracks[*i].artist))
-                    }
-                    _ if item.key.starts_with("artist:") => format!("Artist · {}", item.secondary),
-                    _ if item.key.starts_with("album:") => format!("Album · {}", item.secondary),
-                    _ if item.key.starts_with("playlist:") => {
-                        format!("Playlist · {}", item.secondary)
-                    }
-                    _ if item.secondary == "Audiobook" => item.secondary,
-                    _ => format!("Audiobook · {}", item.secondary),
-                };
-                item
-            })
-            .collect()
+        // What a result is, its section's heading says.
+        let mut kind = "";
+        let mut found = Vec::with_capacity(n);
+        for r in catalog.rows.iter() {
+            if found.len() == n {
+                break;
+            }
+            let mut item = r.item(tracks);
+            if let Some(section) = item.key.strip_prefix(catalog::HEADING) {
+                kind = result_kind(section);
+            }
+            if r.search_kind() != catalog::SearchKind::Result {
+                continue;
+            }
+            if let catalog::Row::SearchSong(i) = r {
+                item.secondary = names_or_unknown(&tracks[*i].artist).into_owned();
+            }
+            item.secondary = if item.secondary.is_empty() || item.secondary == kind {
+                kind.to_owned()
+            } else {
+                format!("{kind} · {}", item.secondary)
+            };
+            found.push(item);
+        }
+        found
+    }
+}
+
+/// One result of a section, in a word.
+fn result_kind(section: &str) -> &'static str {
+    match section {
+        "artists" => "Artist",
+        "albums" => "Album",
+        "playlists" => "Playlist",
+        "audiobooks" => "Audiobook",
+        "podcasts" => "Podcast",
+        "videos" => "Video",
+        _ => "Song",
     }
 }

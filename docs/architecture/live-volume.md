@@ -1,6 +1,5 @@
 # Live user volume
 
-<!-- knowledge-base-scope: source-contract -->
 > **Source-contract scope.** This page describes software ownership and
 > interface behavior. See [current state](../CURRENT_REBORN_STATE.md) for the exact latest image
 > and physical limits; implemented or enabled does not mean qualified.
@@ -33,4 +32,3 @@ Bluetooth sink, starting muted then raising/muting/raising volume. They prove
 one sink open, one start event, unchanged generation and exact frame count.
 Separate waveform tests cover stereo ramp continuity, zero/partial acceptance,
 retargeting, signed packing, unity low-bit preservation and exact mute.
-Physical volume-key/listening confirmation remains required for a new binary.

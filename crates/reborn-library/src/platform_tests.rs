@@ -169,7 +169,7 @@ fn same_path_on_replacement_media_does_not_reuse_or_prune_old_card() {
         metadata: None,
     };
     assert_eq!(probe(&mut c, "two", &[stamp], true).unwrap(), vec![false]);
-    batch_tracked(&mut c, vec![fixture(0, "two")], 2, true).unwrap();
+    batch_tracked(&mut c, vec![fixture(0, "two")], 2, true, 0).unwrap();
     update_sources(&mut c, &[source("two")]).unwrap();
     assert!(finish(&mut c, &source("two"), true).unwrap().verified);
     let tracks = catalog(&mut c).unwrap();
@@ -195,7 +195,7 @@ fn sqlite_full_rolls_back_whole_batch_and_leaves_usable_library() {
             ..fixture(i, "one")
         })
         .collect();
-    let error = batch_tracked(&mut c, changes, 2, true).unwrap_err();
+    let error = batch_tracked(&mut c, changes, 2, true, 0).unwrap_err();
     assert!(error.to_lowercase().contains("full"));
     assert_eq!(count(&c), 1);
     assert_eq!(
@@ -343,7 +343,7 @@ fn interrupted_scan_keeps_published_rows_and_retry_can_prune() {
     let root = scratch("scan-restart");
     let mut c = seeded(&root);
     batch(&mut c, vec![fixture(0, "one")], 1).unwrap();
-    batch_tracked(&mut c, vec![fixture(1, "one")], 2, true).unwrap();
+    batch_tracked(&mut c, vec![fixture(1, "one")], 2, true, 0).unwrap();
     // Scan disappears before Finish. Its TEMP presence cannot survive restart.
     drop(c);
     let mut c = open(&root.join("library.db")).unwrap();

@@ -140,11 +140,11 @@ pub fn parse(name: &str, text: &str) -> Result<EqProfile, String> {
         });
     }
     if bands.is_empty() {
-        return Err("The file has no filters that are on".into());
+        return Err("No filters are enabled in this file".into());
     }
     if bands.len() > MAX_BANDS {
         return Err(format!(
-            "The file has {} filters; Reborn takes up to {MAX_BANDS}",
+            "This file has {} filters. Reborn supports up to {MAX_BANDS}",
             bands.len()
         ));
     }
@@ -389,8 +389,8 @@ Filter 10: ON PK Fc 5332 Hz Gain -1.1 dB Q 5.75
     #[test]
     fn anything_that_would_play_differently_is_refused() {
         let cases = [
-            ("", "no filters"),
-            ("Preamp: -3 dB\n", "no filters"),
+            ("", "No filters are enabled"),
+            ("Preamp: -3 dB\n", "No filters are enabled"),
             ("Filter 1: ON LS Fc 100 Hz Gain 3 dB\n", "type LS"),
             ("Filter 1: ON PK Fc 100 Hz Gain 3 dB\n", "no Q"),
             ("Filter 1: ON PK Fc 100 Hz Q 1\n", "no Gain"),

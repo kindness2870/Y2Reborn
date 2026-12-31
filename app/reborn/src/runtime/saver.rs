@@ -18,7 +18,7 @@ impl Runtime {
         }
         if now && self.model.settings.battery_saver == reborn_core::BatterySaver::Automatic {
             self.ui
-                .flash("Battery Saver is on: a dimmer screen and no animation.");
+                .flash("Battery Saver on · Screen dimmed and animations off");
         }
         self.dirty.mark_render();
     }

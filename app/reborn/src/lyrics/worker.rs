@@ -1,4 +1,5 @@
 //! One replaceable pending job and one result; no polling or filesystem access on the UI thread.
+use super::online::{Ask, Online};
 use reborn_core::{
     lyrics::{self, Key},
     Track,
@@ -19,6 +20,7 @@ struct Job {
     key: Key,
     track: Track,
     music: PathBuf,
+    ask: Ask,
     revision: u64,
 }
 #[derive(Default)]
@@ -33,11 +35,11 @@ pub(super) struct Worker {
     revision: Arc<AtomicU64>,
 }
 impl Worker {
-    pub fn spawn() -> std::io::Result<Self> {
-        Self::spawn_using(load)
+    pub fn spawn(mut online: Online) -> std::io::Result<Self> {
+        Self::spawn_using(move |job, revision| load(job, revision, &mut online))
     }
     fn spawn_using(
-        load: impl Fn(&Job, &AtomicU64) -> State + Send + 'static,
+        mut load: impl FnMut(&Job, &AtomicU64) -> State + Send + 'static,
     ) -> std::io::Result<Self> {
         let inbox = Arc::new((Mutex::new(Inbox::default()), Condvar::new()));
         let revision = Arc::new(AtomicU64::new(0));
@@ -75,7 +77,7 @@ impl Worker {
             })?;
         Ok(Self { inbox, revision })
     }
-    pub fn request(&mut self, key: Key, track: Track, music: PathBuf) -> bool {
+    pub fn request(&mut self, key: Key, track: Track, music: PathBuf, ask: Ask) -> bool {
         let Ok(mut guard) = self.inbox.0.try_lock() else {
             return false;
         };
@@ -84,6 +86,7 @@ impl Worker {
             key,
             track,
             music,
+            ask,
             revision,
         });
         guard.reply = None;
@@ -119,15 +122,17 @@ impl Drop for Worker {
     }
 }
 
-fn load(job: &Job, revision: &AtomicU64) -> State {
-    if revision.load(Ordering::Acquire) != job.revision {
+fn load(job: &Job, revision: &AtomicU64, online: &mut Online) -> State {
+    let cancelled = || revision.load(Ordering::Acquire) != job.revision;
+    if cancelled() {
         return State::Missing;
     }
     match read(job, revision) {
         Ok(Some(document)) if !document.lines.is_empty() => {
             State::Ready(Arc::new(Prepared::new(document)))
         }
-        Ok(_) => State::Missing,
+        Ok(_) if cancelled() => State::Missing,
+        Ok(_) => online.find(&job.track, job.ask, &cancelled),
         Err(error) => State::Failed(error),
     }
 }
@@ -135,7 +140,7 @@ fn load(job: &Job, revision: &AtomicU64) -> State {
 fn read(job: &Job, revision: &AtomicU64) -> Result<Option<lyrics::Lyrics>, String> {
     let source = reborn_platform::storage::pin_track(&job.track, &job.music)?;
     if !source.matches_revision(job.track.size, job.track.mtime) {
-        return Err("The song changed; reopen Lyrics after the library refreshes".into());
+        return Err("Song changed. Reopen Lyrics after the library updates.".into());
     }
     let mut sidecar = None;
     for extension in ["lrc", "LRC"] {
@@ -195,7 +200,8 @@ fn read(job: &Job, revision: &AtomicU64) -> Result<Option<lyrics::Lyrics>, Strin
     if !source.is_current() {
         return Err("Storage changed while reading lyrics".into());
     }
-    lyrics::parse(&bytes)
+    // Without times it is still the listener's own text, and comes before anything online.
+    lyrics::parse_tag(&bytes)
         .map(Some)
         .map_err(|e| e.message().into())
 }

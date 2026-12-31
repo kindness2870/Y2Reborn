@@ -78,8 +78,8 @@ impl Worker {
                     };
                     // Y2Linux 8.27: the SD card is read-only between writes;
                     // a change to a playlist on it runs inside a write window.
-                    let window = on_card(&job)
-                        && reborn_platform::client::sd_write_window(true).is_ok();
+                    let window =
+                        on_card(&job) && reborn_platform::client::sd_write_window(true).is_ok();
                     // A bug on one odd file costs that job, not the player.
                     let reply = isolated(|| run(job)).unwrap_or_else(Reply::Failed);
                     if window {
@@ -88,7 +88,8 @@ impl Worker {
                     known.follow(&reply);
                     let reply = match reply {
                         Reply::Failed(error) if error.contains("os error 30") => Reply::Failed(
-                            "The SD card can't be changed right now. If it has errors, repair it in Settings > Storage."
+                            "Can't write to the SD card. For card errors, open Settings › \
+                                 Music & Storage › Storage."
                                 .into(),
                         ),
                         reply => reply,
@@ -114,7 +115,7 @@ fn on_card(job: &Job) -> bool {
         Job::Edit { path, .. } | Job::Rename { path, .. } => path,
         Job::Duplicate(path) | Job::Delete(path) => path,
     };
-    path.starts_with("/media/sd")
+    path.starts_with(reborn_platform::client::SD_ROOT)
 }
 
 /// Playlist files known per storage root, from the last scan or walk, kept

@@ -120,7 +120,12 @@ impl Runtime {
                 .try_send(bluetooth::Command::IdlePower(true))
                 .is_ok()
         });
-        if sent != Some(true) {
+        if sent == Some(true) {
+            // The first frame after the wake is drawn before the daemon answers.
+            self.bt_restoring = Some(Instant::now());
+            self.bt_state.wanted = true;
+            self.ui.bluetooth.powered = true;
+        } else {
             self.log.emit(
                 Level::Warn,
                 "bluetooth",
@@ -130,6 +135,13 @@ impl Runtime {
                 json!({}),
             );
         }
+    }
+
+    /// The owner used the switch: an idle restore no longer speaks for them.
+    pub(crate) fn bluetooth_owner_switch(&mut self, on: bool) {
+        self.bluetooth_off_by_user = !on;
+        self.bt_idle_off = false;
+        self.bt_restoring = None;
     }
 
     pub(crate) fn automatic_sleep_tick(&mut self) {
@@ -170,6 +182,8 @@ impl Runtime {
             || self.playback.has_pending_start()
             || self.pending_reconfiguration.is_some()
             || self.model.library.scanning
+            || self.skin_store.busy()
+            || self.app_store.busy()
             || self.query.is_some();
         // Headphones connected: a pause stays awake a while, so their own
         // play button can continue (asleep, the radio is off). The hold
@@ -392,13 +406,7 @@ impl Runtime {
                 self.pause();
                 Ok(())
             }
-            PlaybackAction::Resume => {
-                if self.resume_in_place() {
-                    Ok(())
-                } else {
-                    self.load()
-                }
-            }
+            PlaybackAction::Resume => self.resume(),
             PlaybackAction::Stop => {
                 // A start still opening its sink: without this it stays
                 // pending for good and every action answers "Audio output

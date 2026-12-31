@@ -67,6 +67,7 @@ impl Runtime {
         if !self.model.screen_off && (self.headless || self.graphics.is_some()) {
             return Ok(());
         }
+        let started = Instant::now();
         let mut dac_hold = None;
         if !self.headless {
             self.graphics_recovery.wake();
@@ -76,6 +77,7 @@ impl Runtime {
             if let Some(graphics) = self.graphics.as_mut() {
                 graphics.sleep(false)?;
             }
+            self.present_before_light();
             if let Err(error) = power::blank(false) {
                 if let Some(graphics) = self.graphics.as_mut() {
                     let _ = graphics.sleep(true);
@@ -104,9 +106,36 @@ impl Runtime {
             "screen_wake",
             "Display woke",
             None,
-            json!({"playback":self.model.playback,"dac_hold":dac_hold}),
+            json!({"playback":self.model.playback,"dac_hold":dac_hold,
+                "took_ms":started.elapsed().as_millis() as u64}),
         );
         Ok(())
+    }
+
+    /// Put the picture of now on the panel while its light is still off: the wake brings back the
+    /// last one from before the sleep, another song's maybe (Y2Reborn #377). It stands complete, no
+    /// cover fading in, and is presented twice: the first flip only starts its way down the panel,
+    /// the second waits until all of it is there. A frame that fails is the main loop's to try again.
+    fn present_before_light(&mut self) {
+        let Some(graphics) = self.graphics.as_mut() else {
+            return;
+        };
+        let was = std::mem::replace(&mut self.model.screen_off, false);
+        let tracks = std::mem::take(&mut self.model.library.tracks);
+        self.ui.normalize(&mut self.model, &tracks);
+        self.ui.set_resident_thumbs(graphics.resident_thumbs());
+        let motion = std::mem::replace(&mut self.ui.ui_motion, false);
+        let picture = self.ui.draw(&self.model, &tracks, self.art);
+        self.ui.ui_motion = motion;
+        let shown = graphics
+            .render(&picture)
+            .and_then(|()| graphics.render(&picture));
+        self.model.library.tracks = tracks;
+        self.model.screen_off = was;
+        if shown.is_ok() {
+            self.graphics_recovery.presented();
+        }
+        self.dirty.mark_render();
     }
 
     /// `Effect::ResetSettings`.
@@ -155,6 +184,8 @@ impl Runtime {
     /// `Effect::ClearCache`.
     pub(crate) fn on_clear_cache(&mut self) -> Result<(), String> {
         let removed = clear_cache(&self.root.join("cache"));
+        // Not there before the first lyrics came from online.
+        let _ = clear_cache(&self.root.join(lyrics::FOLDER));
         self.art = false;
         self.dirty.mark_render();
         self.ui.flash(if removed.is_ok() {

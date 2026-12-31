@@ -74,7 +74,10 @@ fn nothing_opens_without_the_code_and_wrong_codes_lock() {
     assert_eq!(share.code().len(), 6);
     // The page itself is public; everything behind it is not.
     let (status, _, page) = client.call("GET", "/", b"");
-    assert!(status == 200 && String::from_utf8_lossy(&page).contains("Wi-Fi Share"));
+    assert_eq!(status, 200);
+    let page = String::from_utf8_lossy(&page);
+    assert!(page.contains("Settings → Music & Storage → Wi-Fi Share"));
+    assert!(page.contains("six-digit code"));
     assert_eq!(client.status("GET", "/api/list"), 401);
     assert_eq!(
         client.status("PUT", "/api/file?root=internal&path=/a.mp3"),

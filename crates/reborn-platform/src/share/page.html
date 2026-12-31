@@ -62,27 +62,27 @@ input[type=file] { display:none; }
 </div></header>
 <main>
   <section id="gate" hidden>
-    <h1>Enter the code</h1>
-    <p class="lead">It is on the player's screen: Settings → Library → Wi-Fi Share.</p>
+    <h1>Enter your player’s code</h1>
+    <p class="lead">On your player, open Settings → Music & Storage → Wi-Fi Share. Enter the six-digit code shown there.</p>
     <form id="enter"><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Code">
-    <button class="primary">Open</button></form>
+    <button class="primary">Connect</button></form>
     <p class="note" id="gate-note"></p>
   </section>
   <section id="browser" hidden>
     <nav id="crumbs" aria-label="Folder"></nav>
     <div id="home">
-      <h1>Your player's storage</h1>
-      <p class="lead">Pick where the music goes. The player looks for new music by itself when you stop sharing.</p>
+      <h1>Choose where to save your music</h1>
+      <p class="lead">When you stop sharing, your player automatically scans for new music.</p>
       <div class="cards" id="storages"></div>
     </div>
     <div id="folder" hidden>
       <div class="tools">
         <button class="primary" id="pick-files">Upload files</button>
-        <button id="pick-folder">Upload a folder</button>
+        <button id="pick-folder">Upload folder</button>
         <button id="new-folder">New folder</button>
       </div>
       <div class="list" id="list"></div>
-      <div id="drop">Drop files or folders here to upload them</div>
+      <div id="drop">Drop files or folders here to upload</div>
       <p class="note" id="space"></p>
     </div>
     <p class="note" id="note" role="status"></p>
@@ -191,7 +191,7 @@ input[type=file] { display:none; }
       });
       if (!storages.length) box.appendChild(element('p', 'No storage is available right now.', 'empty'));
       crumbs(); note('');
-    }).catch(function () { note("The player doesn't answer. Is Wi-Fi Share still open on it?", true); });
+    }).catch(function () { note("Can’t reach the player. Make sure Wi-Fi Share is still open and both devices are on the same network.", true); });
   }
 
   function open(key, parts) {
@@ -243,10 +243,10 @@ input[type=file] { display:none; }
     }).catch(failed);
   }
   function refresh() { note(''); if (root) open(root, path); }
-  function failed(error) { if (error.message !== 'code') note(error.message || "Couldn't do that.", true); }
+  function failed(error) { if (error.message !== 'code') note(error.message || "Couldn’t complete that action. Try again.", true); }
 
   $('new-folder').addEventListener('click', function () {
-    const name = prompt('Name of the new folder');
+    const name = prompt('Folder name');
     if (name) ask('POST', address('/api/folder', { path: place(name) })).then(refresh, failed);
   });
 
@@ -270,7 +270,7 @@ input[type=file] { display:none; }
         if (request.status === 200) resolve();
         else reject({ status: request.status, text: request.responseText });
       });
-      request.addEventListener('error', function () { reject({ status: 0, text: 'The connection was lost.' }); });
+      request.addEventListener('error', function () { reject({ status: 0, text: 'Connection lost. Check Wi-Fi and try again.' }); });
       request.send(job.file);
     });
   }
@@ -291,7 +291,7 @@ input[type=file] { display:none; }
     const bar = function (part) { $('queue-bar').style.width = Math.round(part * 100) + '%'; };
     bar(0);
     send(job, false, bar).catch(function (problem) {
-      if (problem.status === 409 && confirm('"' + job.file.name + '" is already there. Replace it?')) return send(job, true, bar);
+      if (problem.status === 409 && confirm('"' + job.file.name + '" already exists. Replace it?')) return send(job, true, bar);
       if (problem.status === 409) return 'skipped';
       throw problem;
     }).then(function (result) {

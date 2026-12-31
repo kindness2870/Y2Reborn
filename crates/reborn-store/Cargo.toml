@@ -1,0 +1,13 @@
+[package]
+name = "reborn-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+flate2.workspace = true
+tar.workspace = true
+ed25519-compact.workspace = true
+hmac-sha256.workspace = true

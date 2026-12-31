@@ -59,7 +59,8 @@ jobs:
           sudo apt-get update -qq
           # The list of devenv/Dockerfile; dbus for the AVRCP test that registers on a private bus.
           sudo apt-get install -y -qq --no-install-recommends \
-            build-essential clang pkg-config nasm yasm python3 python3-pil zlib1g-dev dbus \
+            build-essential clang pkg-config nasm yasm python3 python3-pil python3-fonttools \
+            python3-cryptography zlib1g-dev dbus \
             libdbus-1-dev libsqlite3-dev libasound2-dev libdrm-dev libgbm-dev libegl-dev libgles-dev \
             libblkid-dev libmount-dev uuid-dev
 
@@ -120,6 +121,28 @@ jobs:
       - name: Tests
         working-directory: Y2Reborn
         run: cargo test --workspace --no-fail-fast
+      # The skin store (Y2Reborn docs/SKIN-STORE.md): its tools, the website's checks, and the real program
+      # downloading from a local copy.
+      - name: Skin store
+        working-directory: Y2Reborn
+        env:
+          REBORN_SKINS_IN_CI: '1'
+        run: |
+          [ -d tools/skins ] || exit 0
+          cargo build --bin reborn --bin reborn-preview
+          /usr/bin/python3 -m unittest tools/skins/tests/test_skins.py
+          node --test tools/skins/tests/*.mjs
+          /usr/bin/python3 tools/skins/tests/e2e.py
+
+      # The app store (Y2Reborn docs/APP-STORE.md): its tools and the published store.
+      - name: App store
+        working-directory: Y2Reborn
+        run: |
+          [ -d tools/apps ] || exit 0
+          sudo apt-get install -y -qq --no-install-recommends gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf bubblewrap
+          sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
+          /usr/bin/python3 -m unittest tools/apps/tests/test_apps.py
+          node --test tools/apps/tests/*.mjs
 
       # Keep the dependencies only: the workspace's own crates change with every pull request.
       - name: Prune build cache
@@ -185,6 +208,8 @@ jobs:
       # the /data record compatibility and Reborn's contract test; prints GATE OK or GATE FAIL <stage>.
       - name: Platform gate
         working-directory: Y2Linux
+        env:
+          Y2_GATE_REBORN: contract   # the other job does the rest of Y2Reborn, with FFmpeg
         run: tools/development/platform-gate.sh
       # The gate prints only "GATE FAIL Reborn contract" when that last stage fails; this shows why.
       - name: Reborn contract test, in full

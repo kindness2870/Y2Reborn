@@ -1,4 +1,4 @@
-//! What fills a volume: the library's files by kind (music, audiobooks, films), summed per source
+//! What fills a volume: the library's files by kind (music, audiobooks, podcasts, films), summed per source
 //! from the tracks already loaded, so Storage needs no scan of its own. What the volume holds
 //! beyond the library (playlists, saved artwork, other files) is "Other" (`other_bytes`).
 use crate::views_books::length;
@@ -13,22 +13,24 @@ pub(crate) struct Share {
     pub ms: u64,
 }
 
-/// The library's three kinds of file on one volume.
+/// The library's four kinds of file on one volume.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Kinds {
     pub music: Share,
     pub books: Share,
+    pub podcasts: Share,
     pub videos: Share,
 }
 
 impl Kinds {
     pub fn bytes(&self) -> u64 {
-        self.music.bytes + self.books.bytes + self.videos.bytes
+        self.music.bytes + self.books.bytes + self.podcasts.bytes + self.videos.bytes
     }
     fn add(&mut self, other: &Kinds) {
         for (mine, theirs) in [
             (&mut self.music, other.music),
             (&mut self.books, other.books),
+            (&mut self.podcasts, other.podcasts),
             (&mut self.videos, other.videos),
         ] {
             mine.count += theirs.count;
@@ -46,7 +48,9 @@ pub(crate) fn by_source(tracks: &[Track], books: &[Book]) -> HashMap<String, Kin
     for t in tracks {
         let kinds = map.entry(t.source_id.clone()).or_default();
         // The order `Track::is_music` uses: a book part is a book even when it holds a film's codecs.
-        let (share, counted) = if t.book {
+        let (share, counted) = if t.podcast {
+            (&mut kinds.podcasts, true)
+        } else if t.book {
             (&mut kinds.books, false)
         } else if t.is_video() {
             (&mut kinds.videos, true)
@@ -57,7 +61,7 @@ pub(crate) fn by_source(tracks: &[Track], books: &[Book]) -> HashMap<String, Kin
         share.bytes += t.size;
         share.ms += t.duration_ms;
     }
-    for book in books {
+    for book in books.iter().filter(|b| !b.podcast) {
         if let Some(first) = book.parts.first().and_then(|&i| tracks.get(i)) {
             map.entry(first.source_id.clone()).or_default().books.count += 1;
         }
@@ -129,6 +133,9 @@ mod tests {
             duration_ms: 0,
             art: None,
             series: None,
+            podcast: false,
+            place: Default::default(),
+            added: (0, 0),
         }
     }
 

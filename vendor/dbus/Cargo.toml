@@ -12,7 +12,7 @@
 [package]
 edition = "2018"
 name = "dbus"
-version = "0.9.9"
+version = "0.9.12"
 authors = ["David Henningsson <diwic@ubuntu.com>"]
 build = false
 autolib = false
@@ -99,11 +99,11 @@ default-features = false
 version = "0.2.66"
 
 [dependencies.libdbus-sys]
-version = "0.2.6"
+version = "0.2.7"
 
 [dev-dependencies.tempfile]
 version = "3"
 
 [target."cfg(windows)".dependencies.windows-sys]
-version = "0.59.0"
+version = "0.61.0"
 features = ["Win32_Networking_WinSock"]

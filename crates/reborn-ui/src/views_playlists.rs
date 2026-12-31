@@ -139,7 +139,10 @@ fn home(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactive: bo
     let hint = if ui.playlists.loading && ui.playlists.lists.is_empty() {
         Some("Looking for playlists…")
     } else if ui.playlists.lists.is_empty() {
-        Some("Copy .m3u or .m3u8 playlists to the player, or hold Select on any song.")
+        Some(
+            "Copy .m3u or .m3u8 files to the player, or hold Select on a song to create a \
+             playlist.",
+        )
     } else {
         None
     };
@@ -163,7 +166,7 @@ fn page(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactive: bo
         c.text_center(
             240.,
             170. + Face::R15.mid_offset(),
-            "This playlist is gone. It may have been deleted on a computer.",
+            "Playlist not found. It may have been deleted on a computer.",
             Face::R13,
             color::MUTED,
         );
@@ -295,7 +298,7 @@ fn page(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactive: bo
         if p.entries.is_empty() {
             for (n, line) in text::wrap(
                 Face::R13,
-                "Empty. Hold Select on any song, album or Now Playing and choose Add to Playlist.",
+                "Hold Select on a song, album or Now Playing, then choose Add to Playlist.",
                 420.,
                 2,
             )

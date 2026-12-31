@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Submit an app · Reborn</title>
+<meta name="description" content="Submit your Y2Linux app to the community app store: the checklist, the form and what happens next.">
+<meta name="theme-color" content="#06070a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2306070a'/%3E%3Cpath d='M5 17c3-5 5 5 8 0s5 5 8 0 4 3 6 0' fill='none' stroke='%236ea0ff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../skins/skins.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="../" aria-label="Reborn, start page">
+    <svg viewBox="0 0 44 16" aria-hidden="true"><path d="M2 8c4-7 7 7 11 0s7 7 11 0 7 7 11 0 5 3 7 0"/></svg>
+    <span>Reborn</span>
+  </a>
+  <nav aria-label="Site">
+    <a href="../features/">Features</a>
+    <a href="../skins/">Skins</a>
+    <a href="../apps/" aria-current="page">Apps</a>
+    <a href="../make/">Make</a>
+    <a href="../#install">Install</a>
+  </nav>
+  <a class="button small" href="https://github.com/SchulzCode/Y2Linux/releases/latest">Download</a>
+</header>
+<main class="page guide">
+  <p class="eyebrow">App store</p>
+  <h1>Submit an app</h1>
+  <p class="lead">Your app runs in the simulator and its source is public? Go through the checklist, then fill out the form on GitHub. You need a free GitHub account.</p>
+  <div class="actions">
+    <a class="button" href="https://github.com/SchulzCode/Y2Reborn/issues/new?template=11-app.yml">Submit an app</a>
+    <a class="button ghost" href="../make/#app">Make an app first</a>
+  </div>
+
+  <h2>Get it ready for review</h2>
+  <p>Reviewers follow <a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-STANDARD.md#before-you-submit">What makes a good app</a>. Check these points first:</p>
+  <ul class="ticks">
+    <li>Make it work for every owner. Server addresses, accounts and keys are entered on the player, never written in the code.</li>
+    <li>Add a feature Reborn doesn’t already offer. The store doesn’t accept music players.</li>
+    <li>Set <code>role</code> to <code>app</code> in <code>manifest.json</code>. Use <code>"api": 2</code> for compatibility with older players. Apps requesting <code>music</code> require <code>"api": 3</code> and Beta 10.1 or later. Write a one-sentence <code>description</code>.</li>
+    <li>For a custom icon, include a square <code>icon.png</code> between 80 and 512 pixels wide, up to 256 KB. We recommend 160×160.</li>
+    <li>Add at least one <code>shot</code> to <code>screenshots.txt</code>. The simulator follows these <a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-GUIDE.md#9-pictures-without-a-window">instructions</a> to capture store screenshots.</li>
+    <li>Include dependencies as source code. The store builds with <code>y2app build</code>, ignores Makefiles and rejects prebuilt programs. Avoid loading system libraries such as FFmpeg, which can change between releases.</li>
+    <li>Only include work you can redistribute. Leave out copied logos, unlicensed images or audio, and secret keys.</li>
+    <li>Keep the package within 8 MB compressed. Store apps can’t request <code>full_access</code>.</li>
+  </ul>
+  <h3>Building a sync app?</h3>
+  <p>Let people enter their own server and account on the Y2, test the login right away and let them choose where to save their music. Keep credentials and server addresses out of the source. Ask before deleting tracks, and leave the library alone if the server sends an incomplete list.</p>
+  <p>Start with the <a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/SYNC-APPS.md">sync app guide</a>. It covers permissions, interrupted transfers and tests for missing, damaged or full SD cards. Tell users to exit the app before removing the card.</p>
+  <h3>Run the checks</h3>
+  <p>Check for common problems and preview the screenshots before submitting.</p>
+  <pre class="code"><code>y2app check my-app
+y2app sim my-app --shots pictures</code></pre>
+
+  <h2>Submit it to the store</h2>
+  <ol class="steps">
+    <li><strong>Publish your source</strong> on GitHub, GitLab or Codeberg. You can tag a specific version, such as <code>v1</code>.</li>
+    <li><strong>Sign in to GitHub</strong> and fill out the submission form.
+      <dl>
+        <dt>Repository</dt><dd>Enter the public URL, for example <code>https://github.com/ann/chess</code>.</dd>
+        <dt>Commit or tag</dt><dd>Choose a version or leave this blank to use the latest commit.</dd>
+        <dt>Folder</dt><dd>Enter the path to the folder containing <code>manifest.json</code> if it’s in a subfolder.</dd>
+        <dt>Licence</dt><dd>Choose the licence that applies to your app.</dd>
+        <dt>What it does</dt><dd>Explain why you need each permission. For network access, list the servers your app contacts and the data it sends.</dd>
+      </dl>
+      <a class="button" href="https://github.com/SchulzCode/Y2Reborn/issues/new?template=11-app.yml">Submit an app</a></li>
+    <li><strong>Check your GitHub issue.</strong> Automated checks build and run the app in the simulator and post the results. After fixing a problem, update the issue if the commit changed and comment <code>/check</code> to try again.</li>
+    <li><strong>Respond to the reviewer.</strong> A maintainer reads the code and may ask questions. Once approved, the maintainer rebuilds the app from the reviewed source, signs it and publishes it here and in <strong>Get Apps</strong>.</li>
+  </ol>
+  <p class="note">Submissions remain public on GitHub even if the store declines them.</p>
+
+  <h2>Updates and support</h2>
+  <p>To publish an update, increase <code>version</code> in <code>manifest.json</code> and resubmit with the same GitHub account. Keep the <code>id</code> so the Y2 recognises the app and preserves saved data.</p>
+  <p>Report bugs to the developer using the source link on the app’s page. If an app causes harm, <a href="https://github.com/SchulzCode/Y2Reborn/issues/new/choose">report it to the store</a>. Once a player receives an updated catalogue, it blocks withdrawn apps.</p>
+
+  <p>Looking for a guide? <a href="../make/#guides">Find it by what you want to do</a>. The full rules are in <a href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/APP-STORE.md">Store rules and app review</a>.</p>
+</main>
+<footer>
+  <p><a href="../make/#skin">Make a skin</a> · <a href="../make/#app">Make an app</a> · <a href="../make/#guides">All guides</a> · <a href="https://github.com/SchulzCode/Y2Reborn/issues/new/choose">Report a problem</a></p>
+  <p><a href="https://github.com/SchulzCode/Y2Reborn">Y2Reborn</a> and <a href="https://github.com/SchulzCode/Y2Linux">Y2Linux</a> on GitHub · Reborn uses the MIT licence · Open Sans uses the SIL Open Font Licence.</p>
+</footer>
+</body>
+</html>

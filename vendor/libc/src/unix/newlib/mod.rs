@@ -3,21 +3,29 @@ use crate::prelude::*;
 pub type blkcnt_t = i32;
 pub type blksize_t = i32;
 
-pub type clockid_t = c_ulong;
+cfg_if! {
+    if #[cfg(target_os = "rtems")] {
+        pub type clockid_t = c_int;
+    } else {
+        pub type clockid_t = c_ulong;
+    }
+}
 
 cfg_if! {
-    if #[cfg(any(target_os = "espidf"))] {
+    if #[cfg(any(target_os = "espidf", target_os = "vita"))] {
         pub type dev_t = c_short;
         pub type ino_t = c_ushort;
         pub type off_t = c_long;
-    } else if #[cfg(any(target_os = "vita"))] {
-        pub type dev_t = c_short;
-        pub type ino_t = c_ushort;
-        pub type off_t = c_int;
-    } else {
+    } else if #[cfg(target_os = "rtems")] {
+        pub type dev_t = u64;
+        pub type ino_t = u64;
+        pub type off_t = i64;
+    } else if #[cfg(any(target_arch = "arm", target_arch = "powerpc"))] {
         pub type dev_t = u32;
         pub type ino_t = u32;
         pub type off_t = i64;
+    } else {
+        compile_error!("unsupported target");
     }
 }
 
@@ -31,7 +39,13 @@ pub type nfds_t = u32;
 pub type nlink_t = c_ushort;
 pub type pthread_t = c_ulong;
 pub type pthread_key_t = c_uint;
-pub type rlim_t = u32;
+cfg_if! {
+    if #[cfg(target_os = "rtems")] {
+        pub type rlim_t = i64;
+    } else {
+        pub type rlim_t = u32;
+    }
+}
 
 cfg_if! {
     if #[cfg(target_os = "horizon")] {
@@ -55,27 +69,12 @@ pub type useconds_t = u32;
 
 cfg_if! {
     if #[cfg(any(
-        target_os = "horizon",
-        all(target_os = "espidf", not(espidf_time32))
+        all(target_os = "espidf", espidf_time32),
+        target_os = "vita"
     ))] {
-        pub type time_t = c_longlong;
+        pub type time_t = c_long;
     } else {
-        pub type time_t = i32;
-    }
-}
-
-cfg_if! {
-    if #[cfg(not(target_os = "horizon"))] {
-        s! {
-            pub struct hostent {
-                pub h_name: *mut c_char,
-                pub h_aliases: *mut *mut c_char,
-                pub h_addrtype: c_int,
-                pub h_length: c_int,
-                pub h_addr_list: *mut *mut c_char,
-                pub h_addr: *mut c_char,
-            }
-        }
+        pub type time_t = i64;
     }
 }
 
@@ -108,19 +107,8 @@ s! {
         pub imr_interface: in_addr,
     }
 
-    pub struct linger {
-        pub l_onoff: c_int,
-        pub l_linger: c_int,
-    }
-
     pub struct in_addr {
         pub s_addr: crate::in_addr_t,
-    }
-
-    pub struct pollfd {
-        pub fd: c_int,
-        pub events: c_int,
-        pub revents: c_int,
     }
 
     pub struct lconv {
@@ -176,6 +164,8 @@ s! {
         pub f_namemax: c_ulong,
     }
 
+    // FIXME(1.0): This should not implement `PartialEq`
+    #[allow(unpredictable_function_pointer_comparisons)]
     pub struct sigaction {
         pub sa_handler: extern "C" fn(arg1: c_int),
         pub sa_mask: sigset_t,
@@ -210,6 +200,7 @@ s! {
         pub c_oflag: crate::tcflag_t,
         pub c_cflag: crate::tcflag_t,
         pub c_lflag: crate::tcflag_t,
+        #[cfg(not(target_os = "espidf"))]
         pub c_line: crate::cc_t,
         pub c_cc: [crate::cc_t; crate::NCCS],
         #[cfg(target_os = "espidf")]
@@ -268,22 +259,29 @@ s! {
         pub detachstate: i32,
     }
 
+    #[cfg_attr(target_os = "espidf", repr(align(4)))]
     pub struct pthread_rwlockattr_t {
         // Unverified
         __size: [u8; __SIZEOF_PTHREAD_RWLOCKATTR_T],
     }
 
     #[cfg_attr(
-        all(
-            target_pointer_width = "32",
-            any(target_arch = "mips", target_arch = "arm", target_arch = "powerpc")
+        any(
+            target_os = "espidf",
+            all(
+                target_pointer_width = "32",
+                any(target_arch = "mips", target_arch = "arm", target_arch = "powerpc")
+            )
         ),
         repr(align(4))
     )]
     #[cfg_attr(
-        any(
-            target_pointer_width = "64",
-            not(any(target_arch = "mips", target_arch = "arm", target_arch = "powerpc"))
+        all(
+            not(target_os = "espidf"),
+            any(
+                target_pointer_width = "64",
+                not(any(target_arch = "mips", target_arch = "arm", target_arch = "powerpc"))
+            )
         ),
         repr(align(8))
     )]
@@ -293,16 +291,22 @@ s! {
     }
 
     #[cfg_attr(
-        all(
-            target_pointer_width = "32",
-            any(target_arch = "mips", target_arch = "arm", target_arch = "powerpc")
+        any(
+            target_os = "espidf",
+            all(
+                target_pointer_width = "32",
+                any(target_arch = "mips", target_arch = "arm", target_arch = "powerpc")
+            )
         ),
         repr(align(4))
     )]
     #[cfg_attr(
-        any(
-            target_pointer_width = "64",
-            not(any(target_arch = "mips", target_arch = "arm", target_arch = "powerpc"))
+        all(
+            not(target_os = "espidf"),
+            any(
+                target_pointer_width = "64",
+                not(any(target_arch = "mips", target_arch = "arm", target_arch = "powerpc"))
+            )
         ),
         repr(align(8))
     )]
@@ -338,7 +342,8 @@ s! {
         size: [u8; crate::__SIZEOF_PTHREAD_MUTEXATTR_T],
     }
 
-    #[repr(align(8))]
+    #[cfg_attr(target_os = "espidf", repr(align(4)))]
+    #[cfg_attr(not(target_os = "espidf"), repr(align(8)))]
     pub struct pthread_cond_t {
         // Unverified
         size: [u8; crate::__SIZEOF_PTHREAD_COND_T],
@@ -348,6 +353,46 @@ s! {
     pub struct pthread_condattr_t {
         // Unverified
         size: [u8; crate::__SIZEOF_PTHREAD_CONDATTR_T],
+    }
+
+    #[cfg(all(not(target_os = "vita"), not(target_os = "horizon")))]
+    pub struct sigset_t {
+        __val: u32,
+    }
+
+    #[cfg(all(not(target_os = "vita"), not(target_os = "horizon")))]
+    pub struct stat {
+        pub st_dev: crate::dev_t,
+        pub st_ino: crate::ino_t,
+        pub st_mode: crate::mode_t,
+        pub st_nlink: crate::nlink_t,
+        pub st_uid: crate::uid_t,
+        pub st_gid: crate::gid_t,
+        pub st_rdev: crate::dev_t,
+        pub st_size: crate::off_t,
+        // `struct timespec st_{a,m,c}tim` in C: `st_spare{1,2,3}` hold `tv_nsec`
+        pub st_atime: crate::time_t,
+        pub st_spare1: c_long,
+        #[cfg(not(all(target_os = "espidf", espidf_time32)))]
+        _atime_pad: Padding<c_int>,
+        pub st_mtime: crate::time_t,
+        pub st_spare2: c_long,
+        #[cfg(not(all(target_os = "espidf", espidf_time32)))]
+        _mtime_pad: Padding<c_int>,
+        pub st_ctime: crate::time_t,
+        pub st_spare3: c_long,
+        #[cfg(not(all(target_os = "espidf", espidf_time32)))]
+        _ctime_pad: Padding<c_int>,
+        pub st_blksize: crate::blksize_t,
+        pub st_blocks: crate::blkcnt_t,
+        pub st_spare4: [c_long; 2usize],
+    }
+
+    #[cfg(not(target_os = "vita"))]
+    pub struct dirent {
+        pub d_ino: crate::ino_t,
+        pub d_type: c_uchar,
+        pub d_name: [c_char; 256usize],
     }
 }
 
@@ -365,6 +410,8 @@ pub const PTHREAD_RWLOCK_INITIALIZER: pthread_rwlock_t = pthread_rwlock_t {
 cfg_if! {
     if #[cfg(target_os = "espidf")] {
         pub const NCCS: usize = 11;
+    } else if #[cfg(target_os = "rtems")] {
+        pub const NCCS: usize = 20;
     } else {
         pub const NCCS: usize = 32;
     }
@@ -379,7 +426,7 @@ cfg_if! {
         pub const __SIZEOF_PTHREAD_COND_T: usize = 4;
         pub const __SIZEOF_PTHREAD_CONDATTR_T: usize = 8;
         pub const __SIZEOF_PTHREAD_RWLOCK_T: usize = 4;
-        pub const __SIZEOF_PTHREAD_RWLOCKATTR_T: usize = 12;
+        pub const __SIZEOF_PTHREAD_RWLOCKATTR_T: usize = 4;
         pub const __SIZEOF_PTHREAD_BARRIER_T: usize = 32;
     } else if #[cfg(target_os = "vita")] {
         const __PTHREAD_INITIALIZER_BYTE: u8 = 0xff;
@@ -424,7 +471,7 @@ pub const PTHREAD_MUTEX_ERRORCHECK: c_int = 2;
 cfg_if! {
     if #[cfg(any(target_os = "horizon", target_os = "espidf"))] {
         pub const FD_SETSIZE: usize = 64;
-    } else if #[cfg(target_os = "vita")] {
+    } else if #[cfg(any(target_os = "vita", target_os = "rtems"))] {
         pub const FD_SETSIZE: usize = 256;
     } else {
         pub const FD_SETSIZE: usize = 1024;
@@ -539,16 +586,24 @@ pub const F_DUPFD_CLOEXEC: c_int = 14;
 pub const O_RDONLY: c_int = 0;
 pub const O_WRONLY: c_int = 1;
 pub const O_RDWR: c_int = 2;
-pub const O_APPEND: c_int = 8;
-pub const O_CREAT: c_int = 512;
-pub const O_TRUNC: c_int = 1024;
+cfg_if! {
+    if #[cfg(espidf_picolibc)] {
+        pub const O_APPEND: c_int = 1024;
+        pub const O_CREAT: c_int = 64;
+        pub const O_TRUNC: c_int = 512;
+    } else {
+        pub const O_APPEND: c_int = 8;
+        pub const O_CREAT: c_int = 512;
+        pub const O_TRUNC: c_int = 1024;
+    }
+}
 pub const O_EXCL: c_int = 2048;
 pub const O_SYNC: c_int = 8192;
 pub const O_NONBLOCK: c_int = 16384;
 
 pub const O_ACCMODE: c_int = 3;
 cfg_if! {
-    if #[cfg(target_os = "espidf")] {
+    if #[cfg(any(target_os = "espidf", target_os = "rtems"))] {
         pub const O_CLOEXEC: c_int = 0x40000;
     } else {
         pub const O_CLOEXEC: c_int = 0x80000;
@@ -556,10 +611,6 @@ cfg_if! {
 }
 
 pub const RTLD_LAZY: c_int = 0x1;
-
-pub const STDIN_FILENO: c_int = 0;
-pub const STDOUT_FILENO: c_int = 1;
-pub const STDERR_FILENO: c_int = 2;
 
 pub const SEEK_SET: c_int = 0;
 pub const SEEK_CUR: c_int = 1;
@@ -598,6 +649,8 @@ pub const PF_INET: c_int = 2;
 cfg_if! {
     if #[cfg(target_os = "espidf")] {
         pub const PF_INET6: c_int = 10;
+    } else if #[cfg(target_os = "rtems")] {
+        pub const PF_INET6: c_int = 28;
     } else {
         pub const PF_INET6: c_int = 23;
     }
@@ -630,7 +683,7 @@ pub const SO_SETFIB: c_int = 0x1014;
 pub const SO_USER_COOKIE: c_int = 0x1015;
 pub const SO_PROTOCOL: c_int = 0x1016;
 pub const SO_PROTOTYPE: c_int = SO_PROTOCOL;
-pub const SO_VENDOR: c_int = 0x80000000;
+pub const SO_VENDOR: c_int = u32_cast_int(0x80000000);
 pub const SO_DEBUG: c_int = 0x01;
 pub const SO_ACCEPTCONN: c_int = 0x0002;
 pub const SO_REUSEADDR: c_int = 0x0004;
@@ -659,7 +712,13 @@ cfg_if! {
 }
 pub const SO_TYPE: c_int = 0x1008;
 
-pub const SOCK_CLOEXEC: c_int = O_CLOEXEC;
+cfg_if! {
+    if #[cfg(target_os = "rtems")] {
+        pub const SOCK_CLOEXEC: c_int = 0x10000000;
+    } else {
+        pub const SOCK_CLOEXEC: c_int = O_CLOEXEC;
+    }
+}
 
 pub const INET_ADDRSTRLEN: c_int = 16;
 
@@ -683,7 +742,7 @@ pub const IFF_ALTPHYS: c_int = IFF_LINK2; // use alternate physical connection
 pub const IFF_MULTICAST: c_int = 0x8000; // supports multicast
 
 cfg_if! {
-    if #[cfg(target_os = "vita")] {
+    if #[cfg(any(target_os = "vita", target_os = "rtems"))] {
         pub const TCP_NODELAY: c_int = 1;
         pub const TCP_MAXSEG: c_int = 2;
     } else if #[cfg(target_os = "espidf")] {
@@ -719,7 +778,7 @@ cfg_if! {
     }
 }
 cfg_if! {
-    if #[cfg(target_os = "vita")] {
+    if #[cfg(any(target_os = "vita", target_os = "rtems"))] {
         pub const IP_TTL: c_int = 4;
     } else if #[cfg(target_os = "espidf")] {
         pub const IP_TTL: c_int = 2;
@@ -741,7 +800,7 @@ cfg_if! {
 }
 
 cfg_if! {
-    if #[cfg(target_os = "vita")] {
+    if #[cfg(any(target_os = "vita", target_os = "rtems"))] {
         pub const IP_ADD_MEMBERSHIP: c_int = 12;
         pub const IP_DROP_MEMBERSHIP: c_int = 13;
     } else if #[cfg(target_os = "espidf")] {
@@ -776,6 +835,11 @@ cfg_if! {
         pub const NO_DATA: c_int = 211;
         pub const NO_RECOVERY: c_int = 212;
         pub const TRY_AGAIN: c_int = 213;
+    } else if #[cfg(target_os = "rtems")] {
+        pub const HOST_NOT_FOUND: c_int = 1;
+        pub const TRY_AGAIN: c_int = 2;
+        pub const NO_RECOVERY: c_int = 3;
+        pub const NO_DATA: c_int = 4;
     } else {
         pub const HOST_NOT_FOUND: c_int = 1;
         pub const NO_DATA: c_int = 2;
@@ -783,7 +847,13 @@ cfg_if! {
         pub const TRY_AGAIN: c_int = 4;
     }
 }
-pub const NO_ADDRESS: c_int = 2;
+cfg_if! {
+    if #[cfg(target_os = "rtems")] {
+        pub const NO_ADDRESS: c_int = NO_DATA;
+    } else {
+        pub const NO_ADDRESS: c_int = 2;
+    }
+}
 
 pub const AI_PASSIVE: c_int = 1;
 pub const AI_CANONNAME: c_int = 2;
@@ -792,6 +862,9 @@ cfg_if! {
     if #[cfg(target_os = "espidf")] {
         pub const AI_NUMERICSERV: c_int = 8;
         pub const AI_ADDRCONFIG: c_int = 64;
+    } else if #[cfg(target_os = "rtems")] {
+        pub const AI_NUMERICSERV: c_int = 0x00000008;
+        pub const AI_ADDRCONFIG: c_int = 0x00000400;
     } else {
         pub const AI_NUMERICSERV: c_int = 0;
         pub const AI_ADDRCONFIG: c_int = 0;
@@ -804,7 +877,7 @@ pub const NI_NOFQDN: c_int = 1;
 pub const NI_NUMERICHOST: c_int = 2;
 pub const NI_NAMEREQD: c_int = 4;
 cfg_if! {
-    if #[cfg(target_os = "espidf")] {
+    if #[cfg(any(target_os = "espidf", target_os = "rtems"))] {
         pub const NI_NUMERICSERV: c_int = 8;
         pub const NI_DGRAM: c_int = 16;
     } else {
@@ -819,6 +892,11 @@ cfg_if! {
         pub const EAI_FAMILY: c_int = 204;
         pub const EAI_MEMORY: c_int = 203;
         pub const EAI_NONAME: c_int = 200;
+        pub const EAI_SOCKTYPE: c_int = 10;
+    } else if #[cfg(target_os = "rtems")] {
+        pub const EAI_FAMILY: c_int = 5;
+        pub const EAI_MEMORY: c_int = 6;
+        pub const EAI_NONAME: c_int = 8;
         pub const EAI_SOCKTYPE: c_int = 10;
     } else if #[cfg(not(target_os = "vita"))] {
         pub const EAI_FAMILY: c_int = -303;
@@ -835,39 +913,51 @@ pub const PRIO_PROCESS: c_int = 0;
 pub const PRIO_PGRP: c_int = 1;
 pub const PRIO_USER: c_int = 2;
 
+// include/paths.h from newlib's libc
+pub const _PATH_BSHELL: *const c_char = cstr!("/bin/sh");
+
 f! {
-    pub fn FD_CLR(fd: c_int, set: *mut fd_set) -> () {
-        let bits = size_of_val(&(*set).fds_bits[0]) * 8;
+    pub unsafe fn FD_CLR(fd: c_int, set: *mut fd_set) -> () {
         let fd = fd as usize;
-        (*set).fds_bits[fd / bits] &= !(1 << (fd % bits));
-        return;
+        let bits = size_of_val(&(*set).fds_bits[0]) * 8;
+        let Some(slot) = (*set).fds_bits.get_mut(fd / bits) else {
+            panic!("fd {fd} out of range: valid fds are 0..FD_SETSIZE (0..{FD_SETSIZE})");
+        };
+        *slot &= !(1 << (fd % bits));
     }
 
-    pub fn FD_ISSET(fd: c_int, set: *const fd_set) -> bool {
-        let bits = size_of_val(&(*set).fds_bits[0]) * 8;
+    pub unsafe fn FD_ISSET(fd: c_int, set: *const fd_set) -> bool {
         let fd = fd as usize;
-        return ((*set).fds_bits[fd / bits] & (1 << (fd % bits))) != 0;
+        let bits = size_of_val(&(*set).fds_bits[0]) * 8;
+        let Some(slot) = (*set).fds_bits.get(fd / bits) else {
+            panic!("fd {fd} out of range: valid fds are 0..FD_SETSIZE (0..{FD_SETSIZE})");
+        };
+        (*slot & (1 << (fd % bits))) != 0
     }
 
-    pub fn FD_SET(fd: c_int, set: *mut fd_set) -> () {
-        let bits = size_of_val(&(*set).fds_bits[0]) * 8;
+    pub unsafe fn FD_SET(fd: c_int, set: *mut fd_set) -> () {
         let fd = fd as usize;
-        (*set).fds_bits[fd / bits] |= 1 << (fd % bits);
-        return;
+        let bits = size_of_val(&(*set).fds_bits[0]) * 8;
+        let Some(slot) = (*set).fds_bits.get_mut(fd / bits) else {
+            panic!("fd {fd} out of range: valid fds are 0..FD_SETSIZE (0..{FD_SETSIZE})");
+        };
+        *slot |= 1 << (fd % bits);
     }
 
-    pub fn FD_ZERO(set: *mut fd_set) -> () {
-        for slot in (*set).fds_bits.iter_mut() {
-            *slot = 0;
-        }
+    pub unsafe fn FD_ZERO(set: *mut fd_set) -> () {
+        (*set).fds_bits.fill(0);
     }
 }
 
 extern "C" {
+    pub fn __errno() -> *mut c_int;
     pub fn getrlimit(resource: c_int, rlim: *mut crate::rlimit) -> c_int;
     pub fn setrlimit(resource: c_int, rlim: *const crate::rlimit) -> c_int;
 
-    #[cfg_attr(target_os = "linux", link_name = "__xpg_strerror_r")]
+    #[cfg_attr(
+        any(target_os = "linux", target_os = "espidf"),
+        link_name = "__xpg_strerror_r"
+    )]
     pub fn strerror_r(errnum: c_int, buf: *mut c_char, buflen: size_t) -> c_int;
 
     pub fn sem_destroy(sem: *mut sem_t) -> c_int;
@@ -961,8 +1051,6 @@ extern "C" {
     pub fn uname(buf: *mut crate::utsname) -> c_int;
 }
 
-mod generic;
-
 cfg_if! {
     if #[cfg(target_os = "espidf")] {
         mod espidf;
@@ -973,25 +1061,10 @@ cfg_if! {
     } else if #[cfg(target_os = "vita")] {
         mod vita;
         pub use self::vita::*;
-    } else if #[cfg(target_arch = "arm")] {
-        mod arm;
-        pub use self::arm::*;
-    } else if #[cfg(target_arch = "aarch64")] {
-        mod aarch64;
-        pub use self::aarch64::*;
-    } else if #[cfg(target_arch = "powerpc")] {
-        mod powerpc;
-        pub use self::powerpc::*;
-    } else {
-        // Only tested on ARM so far. Other platforms might have different
-        // definitions for types and constants.
-        pub use target_arch_not_implemented;
-    }
-}
-
-cfg_if! {
-    if #[cfg(target_os = "rtems")] {
+    } else if #[cfg(target_os = "rtems")] {
         mod rtems;
         pub use self::rtems::*;
+    } else {
+        compile_error!("unsupported target");
     }
 }

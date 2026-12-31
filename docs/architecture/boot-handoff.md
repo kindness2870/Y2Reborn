@@ -1,15 +1,10 @@
 # Boot progress and display hand-off
 
-<!-- knowledge-base-scope: source-contract -->
-> **Source contract, software-validated only.** Not flashed. The first boot of
-> a build containing it is the only way to measure splash-visible, first-frame
-> and fade times on the device.
-
 ## Ownership and boot order
 
 The early splash (Y2Linux `tools/graphics/reborn-splash.c`, started from the
 initramfs) owns the display from early boot until Reborn has rendered its
-**first complete UI frame**. Reborn starts **last** (`S90reborn`), after the
+**first complete UI frame**. Reborn starts **last** (`S90y2-session`), after the
 platform services, the system bus and, when the user has them enabled, the
 radios are up (`/usr/libexec/y2/boot-gate`, bounded to 45 s, never a fixed
 delay). So the first frame is a complete system: Wi-Fi, Bluetooth, audio and
@@ -76,13 +71,13 @@ text to `docs/ui/previews/v3/boot-layout.json`, and Y2Linux
 | `rc_time` | Setting the clock |
 | `rc_power` | Starting power |
 | `rc_bluetooth` | Starting Bluetooth |
-| `rc_connectivity` … `conn_activated` | Starting connectivity (factory records, calibration, radio activation) |
+| `rc_connectivity` … `conn_activated` | Starting network services (factory records, calibration, radio activation) |
 | `conn_wifi_wait`, `conn_wifi` | Starting Wi-Fi (only when enabled) |
 | `conn_bluetooth_wait`, `conn_bluetooth` | Starting Bluetooth (only when enabled) |
 | `system_ready`, `model_restored` | Starting Reborn |
 | `graphics_ready`, `storage_ready` | Loading music library |
 | `library_workers_ready`, `core_services_ready` | Starting audio |
-| `audio_ready` | Starting connectivity (Reborn's radio workers) |
+| `audio_ready` | Starting network services (Reborn's radio workers) |
 | `radio_workers_ready` … `ready` | Starting Reborn |
 
 The positions are ordinal weights, not time or work estimates, and are never
@@ -127,5 +122,4 @@ cannot show on a lit panel.
 - Y2Linux `tests/test_reborn_splash.py` (milestone mapping, no regression,
   missing/failed milestones, pixel identity with Reborn, hand-off timing, idle
   without wake-ups) and `tests/test_platform_power_contract.py`.
-- Previews: `docs/ui/previews/boot/contact-sheet.png`, made by Y2Linux
-  `tools/graphics/boot-previews.py`.
+- The pictures and layouts in `docs/ui/previews/v3/` are the reference for those tests, drawn by `reborn-preview`.

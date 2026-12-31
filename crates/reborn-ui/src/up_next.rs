@@ -236,7 +236,7 @@ impl Ui {
         let song = |index: usize| {
             let t = &m.queue[index];
             let mut item = Item::new(track_title(t), Self::entry_key(m, index))
-                .with_secondary(crate::names_or_unknown(&t.artist));
+                .with_secondary(crate::track_by(t));
             item.art = self.library_index(tracks, t);
             item
         };
@@ -247,7 +247,7 @@ impl Ui {
             Row::History(lib) => {
                 let t = &tracks[lib];
                 let mut item = Item::new(track_title(t), format!("hist:{lib}"))
-                    .with_secondary(crate::names_or_unknown(&t.artist));
+                    .with_secondary(crate::track_by(t));
                 item.art = Some(lib);
                 item
             }
@@ -322,6 +322,23 @@ impl Ui {
             let heights = self.search_heights(m, tracks);
             m.navigation.scroll = crate::views_search::window(&heights, found, m.navigation.scroll);
         }
+    }
+
+    /// Before Play Next or Add to Queue takes `moved` away from under the focus: the focus goes to
+    /// the song after them (else the one before), so more songs can be picked from the same place
+    /// (Y2Linux #193) instead of following them up to the queue.
+    pub(crate) fn stay_when_moved(&self, m: &AppModel, tracks: &[Track], moved: &[QueueEntryId]) {
+        let focus = m.navigation.focus;
+        let layout = self.up_next(m, tracks);
+        let song = |row: usize| {
+            let (Row::Queued(index) | Row::Source(index)) = layout.row(row)? else {
+                return None;
+            };
+            let id = *m.queue_entry_ids.get(index)?;
+            (!moved.contains(&id)).then(|| Self::entry_key(m, index))
+        };
+        let stay = (focus..layout.len()).chain((0..focus).rev()).find_map(song);
+        self.up_next_focus.replace(stay.map(|key| (focus, key)));
     }
 
     /// The menu of an Up Next row (hold Select).
@@ -404,8 +421,14 @@ impl Ui {
         )
     }
 
+    /// Lists of whole albums, artists or genres that offer Select (Y2Reborn #329).
+    pub(crate) fn selects_groups(screen: Screen) -> bool {
+        matches!(screen, Screen::Albums | Screen::Artists | Screen::Genres)
+    }
+
     fn selectable(m: &AppModel, key: &str) -> bool {
         key.starts_with("track:")
+            || (Self::selects_groups(m.screen) && Self::group_key(key))
             || Self::entry_of(m, key).is_some_and(|id| Some(id) != m.current_entry_id())
     }
 
@@ -464,6 +487,16 @@ impl Ui {
                 .filter_map(|i| self.library_index(tracks, &m.queue[i]))
                 .collect();
         }
+        if Self::selects_groups(m.screen) {
+            // Each group whole, in the order they were chosen; a song of two of them once.
+            let mut seen = std::collections::HashSet::new();
+            return selection
+                .keys
+                .iter()
+                .flat_map(|key| self.group_members(m, tracks, key))
+                .filter(|i| seen.insert(*i))
+                .collect();
+        }
         let chosen: std::collections::HashSet<usize> = selection
             .keys
             .iter()
@@ -494,11 +527,14 @@ impl Ui {
     ) -> Effect {
         Self::close_modal(m);
         let effect = match menu_key {
-            "sel_next" if m.screen == Screen::Queue => {
-                Effect::QueueEntriesNext(self.chosen_entries(m))
-            }
-            "sel_queue" if m.screen == Screen::Queue => {
-                Effect::QueueEntriesLast(self.chosen_entries(m))
+            "sel_next" | "sel_queue" if m.screen == Screen::Queue => {
+                let chosen = self.chosen_entries(m);
+                self.stay_when_moved(m, tracks, &chosen);
+                if menu_key == "sel_next" {
+                    Effect::QueueEntriesNext(chosen)
+                } else {
+                    Effect::QueueEntriesLast(chosen)
+                }
             }
             "sel_remove" => Effect::QueueRemoveEntries(self.chosen_entries(m)),
             "sel_next" => Effect::PlayNextCollection(self.chosen_songs(m, tracks)),
@@ -718,7 +754,32 @@ impl Ui {
     ) -> Option<(String, String)> {
         if key == "selection" {
             let n = self.selecting(m).map_or(0, |s| s.keys.len());
-            return Some((crate::components::count(n, "Song", "Songs"), String::new()));
+            let (one, many) = match m.screen {
+                Screen::Albums => ("Album", "Albums"),
+                Screen::Artists => ("Artist", "Artists"),
+                Screen::Genres => ("Genre", "Genres"),
+                _ => ("Song", "Songs"),
+            };
+            return Some((crate::components::count(n, one, many), String::new()));
+        }
+        if let Some(index) = key.strip_prefix(crate::list_actions::ARTISTS_OF) {
+            let song = tracks.get(index.parse::<usize>().ok()?)?;
+            return Some((track_title(song).to_owned(), "Go to Artist".into()));
+        }
+        if let Some(index) = key.strip_prefix(crate::list_actions::UNREAD_FILE) {
+            let path = m.library.unread.get(index.parse::<usize>().ok()?)?;
+            let name = path.file_name()?.to_string_lossy().into_owned();
+            return Some((name, "Could not be read".into()));
+        }
+        let key = key.strip_prefix(crate::shelves::CONTINUE).unwrap_or(key);
+        if let Some(book) = key.strip_prefix("book:") {
+            return self.book(tracks, book).map(|b| (b.title, b.author));
+        }
+        if let Some(film) = key
+            .strip_prefix("track:")
+            .and_then(|i| tracks.get(i.parse::<usize>().ok()?))
+        {
+            return Some((track_title(film).to_owned(), film_line(m, film)));
         }
         if Self::group_key(key) {
             // Counted once per menu, not on every frame it is drawn. The
@@ -763,7 +824,7 @@ impl Ui {
         };
         Some((
             track_title(song).to_owned(),
-            crate::names_or_unknown(&song.artist).into_owned(),
+            crate::track_by(song).into_owned(),
         ))
     }
 
@@ -777,6 +838,15 @@ impl Ui {
         }
         let index = m.entry_index(Self::entry_of(m, key)?)?;
         self.library_index(tracks, &m.queue[index])
+    }
+}
+
+/// The line under a film's name in its menu: its place and length.
+fn film_line(m: &AppModel, film: &Track) -> String {
+    let length = crate::views_books::length(film.duration_ms);
+    match crate::shelves::film_status(m, film, "") {
+        status if status.is_empty() => length,
+        status => format!("{status} · {length}"),
     }
 }
 

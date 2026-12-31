@@ -12,6 +12,8 @@
 //! it has no Last.fm. The listener's session key lives only in
 //! `/data/reborn/state/lastfm.json` (0600). A password (fallback sign-in) is
 //! used for one request and never stored. Nothing here logs a secret.
+mod listen;
+pub use listen::PAGE;
 use reborn_core::scrobble::Scrobble;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -28,6 +30,8 @@ pub const CREDENTIALS: &str = "/usr/share/reborn/lastfm-api.json";
 /// Last.fm takes at most 50 plays per scrobble request.
 pub const BATCH: usize = 50;
 const CURL: &str = "/usr/bin/curl";
+/// A page of the listener's plays is the longest answer (some 200 KiB).
+const MAX_REPLY: u64 = 1024 * 1024;
 
 fn curl() -> String {
     std::env::var("REBORN_CURL").unwrap_or_else(|_| CURL.into())
@@ -101,6 +105,10 @@ pub fn hex(bytes: &[u8]) -> String {
 pub struct Credentials {
     pub api_key: String,
     pub shared_secret: String,
+    /// Last.fm answers this key's questions, not only its plays. Since December 2026 it does so only
+    /// for keys whose owner has Last.fm Pro (error 33 otherwise).
+    #[serde(default)]
+    pub reads: bool,
 }
 impl std::fmt::Debug for Credentials {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -207,7 +215,7 @@ impl Error {
             Self::Offline(_) => "Last.fm can't be reached right now".into(),
             Self::InvalidSession => "Sign in to Last.fm again".into(),
             Self::NotApproved => "Waiting for approval on last.fm".into(),
-            Self::TokenExpired => "That sign-in expired. Try again".into(),
+            Self::TokenExpired => "Sign-in expired. Try again".into(),
             Self::WrongLogin => "Wrong Last.fm username or password".into(),
             Self::Unavailable => "Last.fm is unavailable right now".into(),
             Self::RateLimited => "Last.fm asked to wait a moment".into(),
@@ -425,7 +433,7 @@ fn post(curl: &str, url: &str, body: &[u8]) -> Result<Vec<u8>, Error> {
     }
     let mut reply = vec![];
     if let Some(mut out) = child.stdout.take() {
-        let _ = out.by_ref().take(256 * 1024).read_to_end(&mut reply);
+        let _ = out.by_ref().take(MAX_REPLY).read_to_end(&mut reply);
     }
     let status = child.wait().map_err(|e| Error::Offline(e.to_string()))?;
     // Last.fm answers errors with a JSON body and HTTP 4xx; curl still exits 0.
@@ -623,20 +631,16 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
-    /// A stand-in curl: records argv and stdin, answers from a file.
+    /// A stand-in curl: records argv and stdin, answers from a file. The script is a checked-in
+    /// one: starting one that was just written fails with "text file busy" while another test
+    /// starts a program.
     fn fake_curl(root: &Path, reply: &str) -> PathBuf {
-        let script = root.join("curl");
         fs::write(root.join("reply.json"), reply).unwrap();
-        fs::write(
-            &script,
-            format!(
-                "#!/bin/sh\necho \"$@\" > {r}/argv\ncat > {r}/body\ncat {r}/reply.json\n",
-                r = root.display()
-            ),
-        )
-        .unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let script = root.join("curl");
+        if !script.exists() {
+            let stand_in = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stand-ins/curl");
+            std::os::unix::fs::symlink(stand_in, &script).unwrap();
+        }
         script
     }
 
@@ -646,6 +650,7 @@ mod tests {
             ..Client::new(Credentials {
                 api_key: "0123456789abcdef0123456789abcdef".into(),
                 shared_secret: "fedcba9876543210fedcba9876543210".into(),
+                reads: true,
             })
         }
     }

@@ -90,8 +90,11 @@ pub(crate) fn publish_artwork(
     let Source::File(pinned) = &decoder._source else {
         return None; // a station has no folder or embedded cover
     };
-    if let Ok(folder) = pinned_folder_artwork(pinned) {
-        return Some(folder);
+    // In a folder of several albums the song's own comes first (Y2Reborn #323).
+    let own_first = track.shared_folder && decoder.metadata.artwork;
+    let folder = || pinned_folder_artwork(pinned).ok();
+    if let Some(cover) = (!own_first).then(folder).flatten() {
+        return Some(cover);
     }
     let path = cache.join(format!("{}-{}-{}.rgba", track.id, track.size, track.mtime));
     let cached = decoder

@@ -14,7 +14,7 @@ s! {
     pub struct mcontext_t {
         pub __gregs: [crate::greg_t; 32],
         pub __fregs: __fregset,
-        __spare: [crate::greg_t; 8],
+        __spare: Padding<[crate::greg_t; 8]>,
     }
 
     pub struct ucontext_t {
@@ -65,7 +65,7 @@ cfg_if! {
     }
 }
 
-pub(crate) const _ALIGNBYTES: usize = size_of::<c_int>() - 1;
+pub(crate) const _ALIGNBYTES: usize = size_of::<u128>() - 1;
 
 pub const PT_GETREGS: c_int = PT_FIRSTMACH + 0;
 pub const PT_SETREGS: c_int = PT_FIRSTMACH + 1;

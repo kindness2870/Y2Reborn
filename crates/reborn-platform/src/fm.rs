@@ -1,6 +1,6 @@
-//! FM radio: the MT6627 tuner of the Y2's connectivity chip (Y2Linux Beta 8).
+//! FM radio (Y2Linux Beta 8).
 //!
-//! The kernel owns the chip (`/sys/devices/platform/18070000.connectivity/fm`:
+//! The kernel owns the tuner, which the platform names (`crate::hardware`:
 //! `power`, `frequency` in kHz, `signal`, `scan`, `state`); the tuner's sound
 //! arrives as the ALSA capture "Y2 FM Capture" (48 kHz stereo). Like internet
 //! radio, a [`Stream`] hands the decoder a pipe: `arecord` writes a streaming
@@ -8,6 +8,7 @@
 //! headphones or Bluetooth, volume, pause). The wired headphone cable is the
 //! aerial. Stations are found by the tuner's own quality decision (soft-mute
 //! tune); there is no RDS yet.
+use crate::hardware;
 use reborn_core::RadioStation;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -34,7 +35,7 @@ const POWER_GRACE: Duration = Duration::from_secs(3);
 pub enum Availability {
     /// No FM tuner interface (an older Y2Linux kernel).
     NoTuner,
-    /// The tuner's two firmware files from the owner's system.img are missing.
+    /// The tuner's firmware files from the owner's system.img are missing.
     NeedsFirmware,
     Ready,
 }
@@ -42,15 +43,16 @@ pub enum Availability {
 #[derive(Debug, Clone)]
 pub struct Paths {
     pub sysfs: PathBuf,
-    pub firmware: PathBuf,
+    /// Where the platform names the files the tuner needs.
+    pub hardware: PathBuf,
     pub pcm: PathBuf,
     pub arecord: PathBuf,
 }
 impl Default for Paths {
     fn default() -> Self {
         Self {
-            sysfs: "/sys/devices/platform/18070000.connectivity/fm".into(),
-            firmware: "/lib/firmware/mediatek/mt6582".into(),
+            sysfs: hardware::path(hardware::FM),
+            hardware: hardware::DIRECTORY.into(),
             pcm: "/proc/asound/pcm".into(),
             arecord: ARECORD.into(),
         }
@@ -140,9 +142,9 @@ impl Paths {
         if !self.sysfs.join("power").exists() {
             return Availability::NoTuner;
         }
-        let present = ["mt6627_fm_v1_patch.bin", "mt6627_fm_v1_coeff.bin"]
+        let present = hardware::fm_firmware(&self.hardware)
             .iter()
-            .all(|n| fs::metadata(self.firmware.join(n)).is_ok_and(|m| m.is_file() && m.len() > 0));
+            .all(|file| fs::metadata(file).is_ok_and(|m| m.is_file() && m.len() > 0));
         if present {
             Availability::Ready
         } else {
@@ -375,25 +377,30 @@ mod tests {
     fn fake(root: &Path) -> Paths {
         let p = Paths {
             sysfs: root.join("fm"),
-            firmware: root.join("firmware"),
+            hardware: root.join("hardware"),
             pcm: root.join("pcm"),
             arecord: root.join("arecord"),
         };
         fs::create_dir_all(&p.sysfs).unwrap();
-        fs::create_dir_all(&p.firmware).unwrap();
+        fs::create_dir_all(&p.hardware).unwrap();
         p
     }
 
     #[test]
-    fn availability_needs_the_tuner_and_both_files() {
+    fn availability_needs_the_tuner_and_its_files() {
         let dir = tempdir("avail");
         let p = fake(dir.path());
         assert_eq!(p.availability(), Availability::NoTuner);
         fs::write(p.sysfs.join("power"), "0\n").unwrap();
+        assert_eq!(p.availability(), Availability::Ready, "it asks for none");
+        for name in ["patch", "coeff"] {
+            let link = p.hardware.join(format!("fm-firmware-{name}"));
+            std::os::unix::fs::symlink(dir.path().join(name), link).unwrap();
+        }
         assert_eq!(p.availability(), Availability::NeedsFirmware);
-        fs::write(p.firmware.join("mt6627_fm_v1_patch.bin"), [1; 1028]).unwrap();
+        fs::write(dir.path().join("patch"), [1; 1028]).unwrap();
         assert_eq!(p.availability(), Availability::NeedsFirmware);
-        fs::write(p.firmware.join("mt6627_fm_v1_coeff.bin"), [1; 1092]).unwrap();
+        fs::write(dir.path().join("coeff"), [1; 1092]).unwrap();
         assert_eq!(p.availability(), Availability::Ready);
     }
 
@@ -468,22 +475,16 @@ mod tests {
         let dir = tempdir("stream");
         let p = fake(dir.path());
         fs::write(p.sysfs.join("power"), "0\n").unwrap();
-        for n in ["mt6627_fm_v1_patch.bin", "mt6627_fm_v1_coeff.bin"] {
-            fs::write(p.firmware.join(n), [1; 8]).unwrap();
+        for n in ["fm-firmware-patch", "fm-firmware-coeff"] {
+            fs::write(p.hardware.join(n), [1; 8]).unwrap();
         }
         fs::write(&p.pcm, "00-02: Y2 FM Capture x :  : capture 1\n").unwrap();
-        // A stand-in arecord: records its arguments, writes a few bytes.
+        // A checked-in stand-in: one written here could be "text file busy" (lastfm's fake_curl).
         let args = dir.path().join("args");
-        fs::write(
-            &p.arecord,
-            format!(
-                "#!/bin/sh\necho \"$@\" > {}\nprintf RIFF\nsleep 30\n",
-                args.display()
-            ),
-        )
-        .unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&p.arecord, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(p.arecord.parent(), Some(dir.path()));
+        let stand_in =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stand-ins/arecord");
+        std::os::unix::fs::symlink(stand_in, &p.arecord).unwrap();
         let stream = Stream::start_with(p.clone(), "fm:98100").unwrap();
         let mut head = [0u8; 4];
         let mut file = fs::File::from(stream.reader().try_clone_to_owned().unwrap());
@@ -507,7 +508,7 @@ mod tests {
         std::thread::sleep(POWER_GRACE + Duration::from_millis(400));
         assert_eq!(fs::read_to_string(p.sysfs.join("power")).unwrap(), "0");
         assert!(Stream::start_with(p.clone(), "https://x").is_err());
-        fs::remove_file(p.firmware.join("mt6627_fm_v1_coeff.bin")).unwrap();
+        fs::write(p.hardware.join("fm-firmware-coeff"), []).unwrap();
         assert!(Stream::start_with(p, "fm:98100").is_err());
     }
 }

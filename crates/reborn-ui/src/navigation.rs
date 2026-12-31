@@ -57,7 +57,8 @@ impl Ui {
 
     /// Keep the row of the list being left.
     fn remember(m: &mut AppModel) {
-        if !Self::remembers(m.screen) {
+        // A shelf's start page opens on its first row, Continue.
+        if !Self::remembers(m.screen) || shelves::is_start(m) {
             return;
         }
         let nav = &mut m.navigation;
@@ -144,7 +145,7 @@ impl Ui {
         else {
             return;
         };
-        let shelves = reborn_core::home::home_shelves(tracks);
+        let shelves = reborn_core::home::library_shelves(tracks);
         let before = pages::home_rows(&m.settings, shelves);
         let after = pages::home_rows(&after, shelves);
         let frame = &mut m.navigation.history[at];

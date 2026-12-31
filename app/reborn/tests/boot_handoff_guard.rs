@@ -117,6 +117,8 @@ fn the_dissolve_is_short_and_not_a_fixed_hold() {
     let ms = u64::from(reborn_ui::BOOT_FADE_FRAMES) * 34;
     assert!((150..=500).contains(&ms), "{ms} ms");
     let source = main_source();
-    assert!(source.contains("boot_fade: reborn_ui::BOOT_FADE_FRAMES"));
+    // After an app there is no boot screen to dissolve: the first frame is the page itself.
+    assert!(source.contains("boot_fade: if booting"));
+    assert!(source.contains("reborn_ui::BOOT_FADE_FRAMES"));
     assert!(!source.contains("boot_fade: 6"));
 }

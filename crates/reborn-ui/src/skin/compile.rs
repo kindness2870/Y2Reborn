@@ -976,6 +976,9 @@ fn centre(el: &El) -> (f32, f32) {
         El::Group { dx, dy, .. } => (*dx, *dy),
         El::Indicators { x, y, .. } => (*x, *y),
         El::Native { dx, dy, .. } => (*dx, *dy),
+        // Only made from a skin's list, never read from its file.
+        El::Setting(d) => middle(&d.b),
+        El::Details(p) => middle(&p.b),
     }
 }
 
@@ -1176,8 +1179,12 @@ pub fn compile(id: &str, text: &str, files: &dyn Files) -> Result<Skin, String> 
             warnings.push(format!("part \"{name}\" is never used"));
         }
     }
+    let settings = layouts
+        .get("list")
+        .and_then(|list| super::halves::derive(list, &fonts));
     Ok(Skin {
         id: id.to_owned(),
+        settings,
         name: clip(manifest.name.trim(), 40),
         palette,
         layouts,

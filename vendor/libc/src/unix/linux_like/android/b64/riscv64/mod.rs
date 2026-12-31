@@ -3,8 +3,6 @@ use crate::prelude::*;
 
 pub type wchar_t = u32;
 pub type greg_t = i64;
-pub type __u64 = c_ulonglong;
-pub type __s64 = c_longlong;
 
 s! {
     pub struct stat {
@@ -15,10 +13,10 @@ s! {
         pub st_uid: crate::uid_t,
         pub st_gid: crate::gid_t,
         pub st_rdev: crate::dev_t,
-        __pad1: c_ulong,
+        __pad1: Padding<c_ulong>,
         pub st_size: off64_t,
         pub st_blksize: c_int,
-        __pad2: c_int,
+        __pad2: Padding<c_int>,
         pub st_blocks: c_long,
         pub st_atime: crate::time_t,
         pub st_atime_nsec: c_long,
@@ -26,10 +24,11 @@ s! {
         pub st_mtime_nsec: c_long,
         pub st_ctime: crate::time_t,
         pub st_ctime_nsec: c_long,
-        __unused4: c_uint,
-        __unused5: c_uint,
+        __unused4: Padding<c_uint>,
+        __unused5: Padding<c_uint>,
     }
 
+    // FIXME(1.0,deprecate): lfs binding to be removed
     pub struct stat64 {
         pub st_dev: crate::dev_t,
         pub st_ino: crate::ino_t,
@@ -38,10 +37,10 @@ s! {
         pub st_uid: crate::uid_t,
         pub st_gid: crate::gid_t,
         pub st_rdev: crate::dev_t,
-        __pad1: c_ulong,
+        __pad1: Padding<c_ulong>,
         pub st_size: off64_t,
         pub st_blksize: c_int,
-        __pad2: c_int,
+        __pad2: Padding<c_int>,
         pub st_blocks: c_long,
         pub st_atime: crate::time_t,
         pub st_atime_nsec: c_long,
@@ -49,8 +48,8 @@ s! {
         pub st_mtime_nsec: c_long,
         pub st_ctime: crate::time_t,
         pub st_ctime_nsec: c_long,
-        __unused4: c_uint,
-        __unused5: c_uint,
+        __unused4: Padding<c_uint>,
+        __unused5: Padding<c_uint>,
     }
 }
 
@@ -61,10 +60,10 @@ s_no_extra_traits! {
     }
 }
 
-pub const O_DIRECT: c_int = 0x40000;
-pub const O_DIRECTORY: c_int = 0x200000;
-pub const O_NOFOLLOW: c_int = 0x400000;
-pub const O_LARGEFILE: c_int = 0x100000;
+pub const O_DIRECT: c_int = 0o40000;
+pub const O_DIRECTORY: c_int = 0o200000;
+pub const O_NOFOLLOW: c_int = 0o400000;
+pub const O_LARGEFILE: c_int = 0o100000;
 
 pub const SIGSTKSZ: size_t = 8192;
 pub const MINSIGSTKSZ: size_t = 2048;

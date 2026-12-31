@@ -186,9 +186,9 @@ pub(crate) fn then(field: DateField) -> Option<DateField> {
 /// The line under the page.
 pub(crate) fn hint(m: &AppModel) -> &'static str {
     if network_time(m) {
-        "The time comes from the internet while Wi-Fi is connected."
+        "The clock syncs while connected to Wi-Fi."
     } else {
-        "With Wi-Fi the player sets the time by itself."
+        "Connect to Wi-Fi to set the time automatically."
     }
 }
 
@@ -206,7 +206,7 @@ pub(crate) fn picker(ui: &Ui, m: &AppModel, field: DateField) -> (Vec<Item>, usi
 pub(crate) fn picker_copy(field: DateField) -> (String, String) {
     (
         label(field).into(),
-        "Turn the wheel to choose. Select keeps it; Back cancels.".into(),
+        "Turn to choose. Press Select to save or Back to cancel.".into(),
     )
 }
 

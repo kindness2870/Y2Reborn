@@ -85,7 +85,7 @@ impl Runtime {
         Ok(())
     }
 
-    /// Settings > Customize > Browsing > FM Radio: whether Radio shows FM.
+    /// Whether Radio shows FM: hidden with its row's menu, shown again from Radio's last row.
     fn set_fm_radio(&mut self, on: bool) {
         self.model.settings.fm_radio = on;
         self.ui.radio.fm = self.fm_view();

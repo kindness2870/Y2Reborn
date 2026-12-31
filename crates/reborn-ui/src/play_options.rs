@@ -31,7 +31,8 @@ pub(crate) const LISTS: [(&str, &str); 3] = [
 
 /// The title of one of Music's lists, by its filter.
 pub(crate) fn list_title(filter: &str) -> Option<&'static str> {
-    LISTS.iter().find(|(f, _)| *f == filter).map(|(_, t)| *t)
+    let list = LISTS.iter().find(|(f, _)| *f == filter).map(|(_, t)| *t);
+    list.or_else(|| crate::for_you::list_title(filter))
 }
 
 /// The songs of one of Music's lists, in its order (`None`: not such a list).
@@ -40,14 +41,18 @@ pub(crate) fn list_songs(m: &AppModel, tracks: &[Track], filter: &str) -> Option
         RECENTLY_ADDED => reborn_core::play_stats::recently_added(tracks),
         RECENTLY_PLAYED => m.play_stats.recently_played(tracks),
         MOST_PLAYED => m.play_stats.most_played(tracks),
-        _ => return None,
+        _ => return crate::for_you::list_songs(m, tracks, filter),
     })
 }
 
-/// Whether the list `filter` names is made from the play history (`list_songs`): only those
-/// change when a song is counted.
-pub(crate) fn follows_plays(filter: &str) -> bool {
-    matches!(filter, RECENTLY_PLAYED | MOST_PLAYED)
+/// What the list on screen is made from besides the library, as a number that changes with it:
+/// the play history, or For You's worker.
+pub(crate) fn changes_with(m: &AppModel) -> Option<u64> {
+    match m.navigation.filter.as_str() {
+        RECENTLY_PLAYED | MOST_PLAYED => Some(m.play_stats.generation()),
+        filter if filter.starts_with(reborn_core::listening::FOR_YOU) => Some(m.for_you.generation),
+        _ => None,
+    }
 }
 
 /// What a group of songs can be played as.

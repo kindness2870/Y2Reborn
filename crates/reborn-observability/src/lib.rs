@@ -14,6 +14,7 @@ use std::{
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+use y2p_contract::reports::Incident;
 
 pub const SUBSYSTEMS: &[&str] = &[
     "core",
@@ -28,17 +29,13 @@ pub const SUBSYSTEMS: &[&str] = &[
     "audio",
     "alsa",
     "bluetooth",
-    "bluealsa",
     "update",
     "wifi",
     "library",
     "scanner",
     "database",
     "storage",
-    "artwork",
     "power",
-    "suspend",
-    "metrics",
     "control",
     "diagnostics",
     "radio",
@@ -48,6 +45,12 @@ pub const SUBSYSTEMS: &[&str] = &[
     "scrobble",
     "books",
     "video",
+    "apps",
+    "skins",
+    "avrcp",
+    "lyrics",
+    "playlists",
+    "files",
 ];
 pub const METRICS: &[&str] = &[
     "reborn_uptime_seconds",
@@ -62,6 +65,14 @@ pub const METRICS: &[&str] = &[
     "audio_buffer_frames",
     "audio_buffer_ms",
     "audio_xruns",
+    // Of these the ones on a Bluetooth headset. This and the next five were counted by the code and
+    // thrown away until 10.5: their names were missing here (tests/names.rs).
+    "bluetooth_xruns",
+    "bluetooth_bridge_frames",
+    "audio_user_volume",
+    "graphics_scanout_active",
+    "thumbnail_uploads",
+    "skin_upload_ms",
     "audio_recoveries",
     "audio_sink_fallbacks",
     "audio_resamples",
@@ -83,6 +94,8 @@ pub const METRICS: &[&str] = &[
     "graphics_draw_calls",
     "artwork_upload_ms",
     "artwork_uploads",
+    // Covers looked for and not found, or not readable.
+    "artwork_missing",
     "graphics_missed_frames",
     "graphics_context_losses",
     // The last input action's handling and the last frame's layout (the
@@ -101,6 +114,8 @@ pub const METRICS: &[&str] = &[
     "log_write_errors",
 ];
 pub const RING_LIMIT: usize = 512;
+/// Equal events in ten seconds that are written; the rest is counted.
+const STORM: u32 = 10;
 pub const EVENT_LIMIT: usize = 4096;
 pub const LOG_BYTES: u64 = 1024 * 1024;
 pub const LOG_FILES: usize = 3;
@@ -168,6 +183,25 @@ struct State {
     storms: BTreeMap<String, (Instant, u32)>,
     last_bundle: Option<Instant>,
 }
+impl State {
+    /// Every part's state, a worker without a heartbeat as failed.
+    fn parts(&self) -> BTreeMap<String, HealthEntry> {
+        let mut health = self.health.clone();
+        for (k, h) in &self.heartbeats {
+            if h.last.elapsed() > h.deadline {
+                health.insert(
+                    format!("worker_{k}"),
+                    HealthEntry {
+                        state: HealthState::Failed,
+                        detail: "heartbeat deadline exceeded".into(),
+                        required: true,
+                    },
+                );
+            }
+        }
+        health
+    }
+}
 struct Inner {
     bundle_lock: Mutex<()>,
     start: Instant,
@@ -203,6 +237,35 @@ fn secret(k: &str) -> bool {
     ]
     .iter()
     .any(|s| k.contains(s))
+}
+/// The event's fields within EVENT_LIMIT: the largest go first, named in `truncated`, so what is small
+/// (the reason, the codes) stays. Until 10.5 one long field cost the event all of them.
+fn shorten(event: &mut LogEvent) -> Vec<u8> {
+    let mut dropped: Vec<String> = Vec::new();
+    loop {
+        let bytes = serde_json::to_vec(&*event).unwrap_or_default();
+        if bytes.len() <= EVENT_LIMIT {
+            return bytes;
+        }
+        let largest = event.fields.as_object().and_then(|fields| {
+            fields
+                .iter()
+                .filter(|(name, _)| *name != "truncated")
+                .max_by_key(|(_, value)| value.to_string().len())
+                .map(|(name, _)| name.clone())
+        });
+        match (largest, event.fields.as_object_mut()) {
+            (Some(name), Some(fields)) => {
+                fields.remove(&name);
+                dropped.push(name);
+                fields.insert("truncated".into(), json!(dropped));
+            }
+            _ => {
+                event.fields = json!({"truncated":true});
+                return serde_json::to_vec(&*event).unwrap_or_default();
+            }
+        }
+    }
 }
 fn safe_string(s: &str) -> String {
     if secret(s) && (s.contains('=') || s.contains(':') || s.contains("BEGIN ") || s.contains('/'))
@@ -379,11 +442,13 @@ impl Observer {
             state.storms.clear()
         }
         let storm = state.storms.entry(key).or_insert((Instant::now(), 0));
+        let mut suppressed = 0;
         if storm.0.elapsed() > Duration::from_secs(10) {
+            suppressed = storm.1.saturating_sub(STORM);
             *storm = (Instant::now(), 0)
         }
         storm.1 += 1;
-        if storm.1 > 10 {
+        if storm.1 > STORM {
             *state.metrics.get_mut("logs_dropped").unwrap() += 1.;
             return;
         }
@@ -400,13 +465,11 @@ impl Observer {
             correlation_id: correlation,
             fields: sanitize(&fields, false),
         };
-        let Ok(mut bytes) = serde_json::to_vec(&e) else {
-            return;
-        };
-        if bytes.len() > EVENT_LIMIT {
-            e.fields = json!({"truncated":true});
-            bytes = serde_json::to_vec(&e).unwrap_or_default()
+        // How often it happened unseen since: the counter alone never said of what.
+        if let (1.., Some(fields)) = (suppressed, e.fields.as_object_mut()) {
+            fields.insert("suppressed".into(), json!(suppressed));
         }
+        let mut bytes = shorten(&mut e);
         state.ring.push_back(e);
         while state.ring.len() > RING_LIMIT {
             state.ring.pop_front();
@@ -514,19 +577,7 @@ impl Observer {
         let Ok(s) = self.0.state.lock() else {
             return json!({"overall":"failed"});
         };
-        let mut health = s.health.clone();
-        for (k, h) in &s.heartbeats {
-            if h.last.elapsed() > h.deadline {
-                health.insert(
-                    format!("worker_{k}"),
-                    HealthEntry {
-                        state: HealthState::Failed,
-                        detail: "heartbeat deadline exceeded".into(),
-                        required: true,
-                    },
-                );
-            }
-        }
+        let health = s.parts();
         let overall = if health
             .values()
             .any(|h| h.required && h.state == HealthState::Failed)
@@ -540,6 +591,70 @@ impl Observer {
             "ok"
         };
         json!({"overall":overall,"subsystems":health,"recent_faults":s.ring.iter().rev().filter(|e|e.level<=Level::Warn).take(12).collect::<Vec<_>>()})
+    }
+    /// What is not well, in a few words each: the failed required parts and everything degraded. For the
+    /// log, where the whole health record (with its recent events) never fitted (73% of the records on
+    /// 207 players said only `truncated`).
+    pub fn unwell(&self) -> BTreeMap<String, HealthEntry> {
+        let Ok(s) = self.0.state.lock() else {
+            return BTreeMap::new();
+        };
+        let mut parts = s.parts();
+        parts.retain(|_, h| {
+            matches!(h.state, HealthState::Failed | HealthState::Degraded)
+                || (h.required && h.state == HealthState::Unavailable)
+        });
+        parts
+    }
+    /// Keep something the owner heard or saw go wrong, with what surrounded it: the last 30 s of events,
+    /// the load and the memory. The newest one stays in `folder`/incident-last.json; the platform's trigger
+    /// `audio_dropout` reads it (y2p-contract `Incident`).
+    pub fn incident(&self, folder: &Path, kind: &str, count: u64, detail: &str, evidence: Value) {
+        let read = |path: &str| {
+            let text = fs::read_to_string(path).unwrap_or_default();
+            text.trim().to_owned()
+        };
+        let memory: Vec<String> = read("/proc/meminfo")
+            .lines()
+            .filter(|line| line.starts_with("MemAvailable") || line.starts_with("Dirty"))
+            .map(str::to_owned)
+            .collect();
+        let evidence = json!({
+            "around": evidence,
+            "load": read("/proc/loadavg"),
+            "pressure": [
+                read("/proc/pressure/cpu"),
+                read("/proc/pressure/io"),
+                read("/proc/pressure/memory"),
+            ],
+            "memory": memory,
+            "wall_ms": wall_ms(),
+            "events": self.events(60, None, None, Some(30_000)),
+        });
+        self.emit(
+            Level::Warn,
+            "diagnostics",
+            "incident",
+            detail,
+            None,
+            json!({"kind":kind,"count":count}),
+        );
+        let record = Incident {
+            schema: 1,
+            boot_id: self.0.boot.clone(),
+            kind: kind.into(),
+            count,
+            detail: safe_string(detail),
+            evidence: sanitize(&evidence, true),
+        };
+        let temporary = folder.join("incident-last.tmp");
+        let written = serde_json::to_vec(&record)
+            .map_err(io::Error::other)
+            .and_then(|bytes| fs::write(&temporary, bytes))
+            .and_then(|()| fs::rename(&temporary, folder.join("incident-last.json")));
+        if written.is_err() {
+            self.add("log_write_errors", 1.);
+        }
     }
     pub fn events(
         &self,
@@ -851,6 +966,52 @@ mod tests {
         }
         assert_eq!(o.events(100, None, None, None).len(), 10);
         assert_eq!(o.metrics()["logs_dropped"], 90.);
+    }
+    /// Beta 10.4: a health record in an event cost it every field.
+    #[test]
+    fn a_long_field_costs_an_event_only_itself() {
+        let o = Observer::new(&temp("long")).unwrap();
+        let fields = json!({"reason":"no_card","code":-5,"list":vec!["x".repeat(400);20]});
+        o.emit(Level::Error, "storage", "refused", "", None, fields);
+        let event = &o.events(1, None, None, None)[0];
+        let kept = json!({"reason":"no_card","code":-5,"truncated":["list"]});
+        assert_eq!(event.fields, kept);
+        assert!(serde_json::to_vec(event).unwrap().len() <= EVENT_LIMIT);
+    }
+    #[test]
+    fn unwell_names_what_failed_and_fits() {
+        let o = Observer::new(&temp("unwell")).unwrap();
+        o.health_set("audio", HealthState::Failed, true, "no device");
+        o.health_set("library", HealthState::Ok, true, "ready");
+        let unwell = o.unwell();
+        assert_eq!(unwell.keys().collect::<Vec<_>>(), ["audio"]);
+        assert_eq!(unwell.values().next().unwrap().detail, "no device");
+    }
+    #[test]
+    fn an_incident_keeps_the_events_before_it_without_names() {
+        let p = temp("incident");
+        let o = Observer::new(&p).unwrap();
+        o.emit(
+            Level::Warn,
+            "alsa",
+            "xrun",
+            "underrun",
+            None,
+            json!({"native_code":-32}),
+        );
+        o.incident(
+            &p,
+            "audio_dropout",
+            3,
+            "3 in 60 s",
+            json!({"codec":"LDAC","title":"A Song"}),
+        );
+        let text = fs::read_to_string(p.join("incident-last.json")).unwrap();
+        let record: Incident = serde_json::from_str(&text).unwrap();
+        assert_eq!((record.kind.as_str(), record.count), ("audio_dropout", 3));
+        assert_eq!(record.evidence.pointer("/around/codec").unwrap(), "LDAC");
+        assert_eq!(record.evidence.pointer("/events/0/event").unwrap(), "xrun");
+        assert!(!text.contains("A Song"));
     }
     #[test]
     fn runtime_level_and_cardinality() {

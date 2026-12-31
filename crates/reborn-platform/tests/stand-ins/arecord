@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for arecord in the tests (a link in their folder): keeps its arguments, writes a few bytes and stays.
+echo "$@" > "${0%/*}/args"
+printf RIFF
+exec sleep 30

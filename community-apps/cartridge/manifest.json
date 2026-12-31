@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "id": "cartridge",
+  "name": "Cartridge",
+  "version": "2",
+  "api": 4,
+  "role": "app",
+  "exec": "cartridge",
+  "description": "Plays your own Game Boy (Color) games; none included. Wheel edges: move. Centre: A. Volume +: B. Volume –: Start, hold for Select. Hold Power: menu and exit.",
+  "permissions": ["files", "sound"],
+  "buttons": "game"
+}

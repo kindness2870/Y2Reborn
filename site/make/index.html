@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Make a skin or an app · Reborn</title>
+<meta name="description" content="Make a skin or an app for the Innioasis Y2, step by step, with the guide to read at each step.">
+<meta name="theme-color" content="#06070a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2306070a'/%3E%3Cpath d='M5 17c3-5 5 5 8 0s5 5 8 0 4 3 6 0' fill='none' stroke='%236ea0ff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="../" aria-label="Reborn, start page">
+    <svg viewBox="0 0 44 16" aria-hidden="true"><path d="M2 8c4-7 7 7 11 0s7 7 11 0 7 7 11 0 5 3 7 0"/></svg>
+    <span>Reborn</span>
+  </a>
+  <nav aria-label="Site">
+    <a href="../features/">Features</a>
+    <a href="../skins/">Skins</a>
+    <a href="../apps/">Apps</a>
+    <a href="../make/" aria-current="page">Make</a>
+    <a href="../#install">Install</a>
+  </nav>
+  <a class="button small" href="https://github.com/SchulzCode/Y2Linux/releases/latest">Download</a>
+</header>
+<main class="wide">
+<section class="top">
+  <p class="eyebrow">For makers</p>
+  <h1>Make something for your Y2.</h1>
+  <p class="lead">Start on your computer, try it on your player and share it with everyone. Each step below names the one guide to read.</p>
+  <div class="choose">
+    <a class="pick skin-tone" href="#skin">
+      <img src="../img/skin-neon.png" width="480" height="360" alt="Now Playing in the Neon Night skin">
+      <span><strong>Make a skin</strong>Change how Reborn looks. You need a text editor, no programming.</span>
+    </a>
+    <a class="pick app-tone" href="#app">
+      <img src="../img/apps.png" width="480" height="360" alt="The app drawer with Reborn, Cartridge and Pinwork">
+      <span><strong>Make an app</strong>Build a game or a tool. You need Linux or WSL and some C or <span class="whole">C++</span>.</span>
+    </a>
+  </div>
+</section>
+
+<section class="path skin-tone" id="skin">
+  <p class="eyebrow">Make a skin</p>
+  <h2>From five colours to the skin store.</h2>
+  <ol class="stages">
+    <li class="stage">
+      <div class="stage-text">
+        <h3>Start with five colours</h3>
+        <p>Make a folder called <code>Ember</code> and save this as <code>skin.json</code> inside it. Change the accent colour and you’ve made your first variation.</p>
+        <a class="read" href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#step-1-colours-only"><small>Guide for this step</small>Step 1: colours only</a>
+        <p class="also">Prefer to change a finished skin? <a href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#the-fastest-start-change-a-shipped-skin">Copy one of the 14 bundled skins</a>.</p>
+      </div>
+      <div><pre class="code" data-copy aria-label="A complete skin: skin.json"><code>{
+  <b>"format"</b>: 1,
+  <b>"name"</b>: "Ember",
+  <b>"palette"</b>: {
+    "bg":     "#1B1410",
+    "text":   "#FFF4E6",
+    "muted":  "#C9B8A6",
+    "dim":    "#8F7F70",
+    "accent": "#FF9F43"
+  }
+}</code></pre></div>
+    </li>
+    <li class="stage">
+      <div class="stage-text">
+        <h3>Design your screens</h3>
+        <p>Add your own Now Playing screen, title bar, lists, fonts and pictures, one at a time. Anything you leave out keeps Reborn’s layout in your colours.</p>
+        <a class="read" href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#your-first-skin-step-by-step"><small>Guide for this step</small>Your first skin, step by step</a>
+        <p class="also">Look inside the <a href="https://github.com/SchulzCode/Y2Reborn/tree/main/docs/skin-example">three example skins</a>.</p>
+      </div>
+      <figure><img loading="lazy" src="../img/guide-poster.png" width="960" height="720" alt="The Poster example skin: Now Playing, Home, Artists and a radio station"><figcaption>Poster uses custom layouts for each screen.</figcaption></figure>
+    </li>
+    <li class="stage">
+      <div class="stage-text">
+        <h3>Try it on your Y2</h3>
+        <p>Copy the folder into <code>Skins</code> on your Y2. Open <strong>Settings → Skins</strong> and choose it. If the skin is greyed out, Reborn tells you what went wrong. You can always switch back to the default skin.</p>
+        <a class="read" href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#checklist-for-a-complete-skin"><small>Guide for this step</small>Checklist for a complete skin</a>
+        <p class="also">No Y2 at hand? <a href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#testing-your-skin">See every screen on your computer</a>.</p>
+      </div>
+      <figure><img loading="lazy" src="../img/guide-colours.png" width="960" height="360" alt="The Ember example: Now Playing and Home in Reborn's layout with warm colours"><figcaption>Ember changes the colours and keeps the original layout.</figcaption></figure>
+    </li>
+    <li class="stage">
+      <div class="stage-text">
+        <h3>Share it</h3>
+        <p>Drop the folder onto the submission page. Your browser checks it, creates a ZIP and prefills the GitHub form. A maintainer looks at it, then it appears in <strong>Get Skins</strong>.</p><p>Only include images and fonts you have permission to share.</p>
+        <a class="read" href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#sharing-your-skin"><small>Guide for this step</small>Sharing your skin</a>
+        <p class="hand-in"><a class="button" href="../skins/submit.html">Submit a skin</a></p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<section class="path app-tone" id="app">
+  <p class="eyebrow">Make an app</p>
+  <h2>From the starter app to the app store.</h2>
+  <ol class="stages">
+    <li class="stage">
+      <div class="stage-text">
+        <h3>Run the starter app</h3>
+        <p>Use Linux or Windows with WSL and graphical app support. These commands are for Debian and Ubuntu. In the simulator, Up and Down turn the wheel, Enter selects and Esc goes back.</p>
+        <a class="read" href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-GUIDE.md#1-get-the-tools"><small>Guide for this step</small>Make an app: get the tools</a>
+      </div>
+      <div>
+      <pre class="code" data-copy aria-label="Commands: get the tools"><code>sudo apt install git python3 gcc libsdl2-dev \
+  pkg-config gcc-arm-linux-gnueabihf
+git clone --depth 1 \
+  https://github.com/SchulzCode/Y2Linux
+export PATH="$PATH:$PWD/Y2Linux/sdk"</code></pre>
+      <pre class="code" data-copy aria-label="Commands: create an app and open it"><code>y2app new "My App"
+y2app sim my-app</code></pre>
+      </div>
+    </li>
+    <li class="stage">
+      <div class="stage-text">
+        <h3>Plan it for everybody</h3>
+        <p>Good apps work for any owner, not just their maker. Before you write code, check three things:</p><ul class="ticks"><li>It does one job, and Reborn doesn’t already do it.</li><li>Everything is set up on the player. No address, account or key in the code.</li><li>It asks only for the permissions it uses.</li></ul>
+        <a class="read" href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-STANDARD.md"><small>Guide for this step</small>What makes a good app</a>
+      </div>
+      <figure><img loading="lazy" src="../img/app-pinwork.png" width="480" height="360" alt="Pinwork: a music box whose rings are turned with the wheel"><figcaption>Pinwork: one idea, made for the wheel.</figcaption></figure>
+    </li>
+    <li class="stage">
+      <div class="stage-text">
+        <h3>Build it</h3>
+        <p>Edit <code>main.c</code> and run the simulator again. The SDK has ready-made menus, lists and message pages. The recipes have tried code for settings, servers, errors and downloads.</p>
+        <a class="read" href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-RECIPES.md"><small>Guide for this step</small>Recipes for apps</a>
+        <p class="also">Learn from an example: <a href="https://github.com/SchulzCode/Y2Linux/tree/main/sdk/metronome">sound</a>, <a href="https://github.com/SchulzCode/Y2Linux/tree/main/sdk/reader">files and lists</a>, <a href="https://github.com/SchulzCode/Y2Linux/tree/main/sdk/news">internet</a>.</p>
+      </div>
+      <div class="aside"><h4>Using an AI tool?</h4><p><code>y2app new</code> adds an <code>AGENTS.md</code> with the rules and guides for your tool to read. You still need to understand and test the code you submit. <a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-STANDARD.md#if-you-use-an-ai-tool">What to watch for</a></p><h4>Syncing music from a server?</h4><p>Start from the Music Sync example instead of the starter app. <a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/SYNC-APPS.md">Sync app guide</a></p></div>
+    </li>
+    <li class="stage">
+      <div class="stage-text">
+        <h3>Test and check it</h3>
+        <p><code>y2app check</code> finds common problems before a reviewer does. Try it without Wi-Fi, without an SD card and with wrong input too. Then try it on a Y2 if you have one.</p>
+        <a class="read" href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-STANDARD.md#6-tried-when-things-go-wrong"><small>Guide for this step</small>When things go wrong</a>
+      </div>
+      <div>
+      <pre class="code" data-copy aria-label="Commands: check the app and take pictures"><code>y2app check my-app
+y2app sim my-app --shots pictures</code></pre>
+      <pre class="code" data-copy aria-label="Command: copy the app to an SD card"><code>y2app install my-app --to /media/you/SDCARD</code></pre>
+      <p class="note">On Home, hold <strong>Back</strong>, choose <strong>My App</strong> and select <strong>Install</strong>.</p>
+      </div>
+    </li>
+    <li class="stage">
+      <div class="stage-text">
+        <h3>Share it</h3>
+        <p>Publish the source on GitHub, GitLab or Codeberg and send the link. Automated checks build the app and run it. A maintainer reads the code, signs the app and publishes it in <strong>Get Apps</strong>.</p>
+        <a class="read" href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/APP-STORE.md#what-an-app-has-to-be"><small>Guide for this step</small>What the store accepts</a>
+        <p class="hand-in"><a class="button" href="../apps/submit.html">Submit an app</a></p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<section class="guides" id="guides">
+  <p class="eyebrow">All guides</p>
+  <h2>What do you want to do?</h2>
+  <div class="guide-lists">
+    <div class="skin-tone">
+      <h3>In a skin</h3>
+      <ul>
+      <li><a href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#step-1-colours-only"><span>Change the colours</span><strong>Colours only</strong></a></li>
+      <li><a href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#step-2-your-own-now-playing-screen"><span>Redesign Now Playing</span><strong>Your own Now Playing screen</strong></a></li>
+      <li><a href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#step-3-a-title-bar-for-every-screen-and-lists"><span>Change the title bar and lists</span><strong>Title bar and lists</strong></a></li>
+      <li><a href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#step-4-your-own-fonts-and-pictures"><span>Use my own font or pictures</span><strong>Fonts and pictures</strong></a></li>
+      <li><a href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#recipes-for-a-completely-different-look"><span>Make it look completely different</span><strong>Recipes</strong></a></li>
+      <li><a href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#reference"><span>Look up a name or value</span><strong>Reference</strong></a></li>
+      <li><a href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#when-something-goes-wrong"><span>Find out why it’s greyed out</span><strong>When something goes wrong</strong></a></li>
+      </ul>
+      <p><a href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md">The whole skin guide</a></p>
+    </div>
+    <div class="app-tone">
+      <h3>In an app</h3>
+      <ul>
+      <li><a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-STANDARD.md#before-the-first-line-of-code"><span>Know if my idea fits</span><strong>Before the first line of code</strong></a></li>
+      <li><a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-GUIDE.md#4-pages-you-dont-have-to-draw"><span>Show menus, lists and messages</span><strong>Pages you don’t have to draw</strong></a></li>
+      <li><a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-RECIPES.md"><span>Save settings or ask a server</span><strong>Recipes for apps</strong></a></li>
+      <li><a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/SYNC-APPS.md"><span>Sync music from a server</span><strong>Sync apps</strong></a></li>
+      <li><a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-GUIDE.md#5-permissions"><span>Use sound, files or the internet</span><strong>Permissions</strong></a></li>
+      <li><a href="https://github.com/SchulzCode/Y2Linux/blob/main/sdk/c/y2program.h"><span>Look up a function</span><strong>y2program.h</strong></a></li>
+      <li><a href="https://github.com/SchulzCode/Y2Linux/blob/main/sdk/c/y2ui.h"><span>Look up a ready-made page</span><strong>y2ui.h</strong></a></li>
+      <li><a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-GUIDE.md#when-something-doesnt-work"><span>Fix an app that won’t run</span><strong>When something doesn’t work</strong></a></li>
+      <li><a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/PROGRAMS.md"><span>Use another language or make a start screen</span><strong>Writing a program</strong></a></li>
+      </ul>
+      <p><a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-GUIDE.md">The whole app guide</a></p>
+    </div>
+  </div>
+  <p class="note">Stuck or missing something in the SDK? <a href="https://github.com/SchulzCode/Y2Linux/issues/new/choose">Ask in an issue</a>. To change Reborn or Y2Linux itself, read <a href="https://github.com/SchulzCode/Y2Linux/blob/main/CONTRIBUTING.md">how to contribute</a>.</p>
+</section>
+</main>
+<footer>
+  <p><a href="../make/#skin">Make a skin</a> · <a href="../make/#app">Make an app</a> · <a href="../make/#guides">All guides</a> · <a href="https://github.com/SchulzCode/Y2Reborn/issues/new/choose">Report a problem</a></p>
+  <p><a href="https://github.com/SchulzCode/Y2Reborn">Y2Reborn</a> and <a href="https://github.com/SchulzCode/Y2Linux">Y2Linux</a> on GitHub · Reborn uses the MIT licence · Open Sans uses the SIL Open Font Licence.</p>
+</footer>
+<script src="../copy.js"></script>
+<script src="../motion.js"></script>
+</body>
+</html>

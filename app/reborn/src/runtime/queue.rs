@@ -5,6 +5,7 @@ impl Runtime {
     /// Playlist requests from the Playlist screens and song menus.
     pub(crate) fn playlist(&mut self, request: reborn_core::PlaylistRequest) -> Result<(), String> {
         use reborn_core::PlaylistRequest as R;
+        self.listening_note_playlist(&request);
         let worker = self
             .playlist_worker
             .as_ref()
@@ -72,6 +73,7 @@ impl Runtime {
             }
             playlists::Reply::Failed(error) => {
                 self.ui.playlists.loading = false;
+                self.refused("playlists", &error);
                 self.ui.flash(error);
             }
         }
@@ -238,6 +240,36 @@ impl Runtime {
         Ok(())
     }
 
+    /// Something the owner asked for did not work and was told so, without being Reborn's failure:
+    /// the screen, the action and why. A path in the reason is the owner's: what follows it stays.
+    pub(crate) fn refused(&self, sub: &str, why: &str) {
+        self.log.emit(
+            Level::Warn,
+            sub,
+            "refused",
+            without_paths(why).as_str(),
+            None,
+            json!({"screen":self.model.screen,"action":self.last_action}),
+        );
+    }
+
+    /// The button command *Mark a Problem*: the moment, in the log a report carries.
+    pub(crate) fn mark_problem(&mut self) {
+        self.log.emit(
+            Level::Warn,
+            "diagnostics",
+            "marked_by_owner",
+            "",
+            None,
+            json!({"screen":self.model.screen,"screen_off":self.model.screen_off,
+                "action":self.last_action,"state":self.model.playback,
+                "position_ms":self.model.position_ms,
+                "output":output_kind(&self.model.output)}),
+        );
+        self.ui.flash("Marked. Send a report from Error Reports.");
+        self.dirty.mark_render();
+    }
+
     pub(crate) fn fail(&mut self, sub: &str, error: String) {
         let peer_gone = selected_peer_gone(&self.model.output, &self.bt_state, &error);
         self.ui.flash(
@@ -250,12 +282,65 @@ impl Runtime {
             "operation_failed",
             &error,
             None,
-            json!({"state":self.model.playback,"recovery_attempted":peer_gone}),
+            json!({"state":self.model.playback,"recovery_attempted":peer_gone,
+                "screen":self.model.screen,"action":self.last_action,
+                "output":output_kind(&self.model.output)}),
         );
         if peer_gone {
             // The disconnect itself was never seen: recover as if it had been.
             self.bluetooth_peer_lost("paused_after_failed_start");
         }
         self.dirty.mark_render();
+    }
+}
+
+/// `error` with every path in it taken out (a playlist's or a song's name).
+fn without_paths(error: &str) -> String {
+    let Some(from) = error.find(['/', '"', '\u{201c}']) else {
+        return error.to_owned();
+    };
+    // What an I/O error says comes last, after a colon.
+    let tail = error[from..]
+        .rfind(": ")
+        .map_or("", |at| &error[from + at..]);
+    format!("{}[name]{tail}", &error[..from])
+}
+
+/// Which output, without the headset's address.
+pub(crate) fn output_kind(output: &AudioOutput) -> &'static str {
+    match output {
+        AudioOutput::Bluetooth(_) => "bluetooth",
+        _ => "wired",
+    }
+}
+
+/// An effect's name without what it carries (a path, a title, an address).
+pub(crate) fn effect_name(effect: &Effect) -> String {
+    let text = format!("{effect:?}");
+    text.chars()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .collect()
+}
+
+#[cfg(test)]
+mod naming_tests {
+    use super::{effect_name, without_paths};
+    use reborn_core::{Effect, PlatformTask};
+
+    #[test]
+    fn a_refusal_and_an_action_name_no_file() {
+        assert_eq!(without_paths("disk full"), "disk full");
+        assert_eq!(
+            without_paths(
+                "Couldn't delete /media/sd/My Songs.m3u: Read-only file system (os error 30)"
+            ),
+            "Couldn't delete [name]: Read-only file system (os error 30)"
+        );
+        assert_eq!(without_paths("No file \"A Song\""), "No file [name]");
+        assert_eq!(
+            effect_name(&Effect::Platform(PlatformTask::Refresh)),
+            "Platform"
+        );
+        assert_eq!(effect_name(&Effect::ScanLibrary), "ScanLibrary");
     }
 }

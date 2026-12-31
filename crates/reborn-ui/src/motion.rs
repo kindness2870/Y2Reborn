@@ -1,7 +1,7 @@
 //! UI motion (Beta 7.2): values that ease toward their targets in time, as
 //! Cover Flow's glide does. Every motion can be retargeted at any moment, so
-//! input is never delayed; it looks the same at any frame rate; it settles
-//! within a fraction of a second, after which nothing is redrawn. Off in
+//! input is never delayed; it looks the same at any frame rate from 30 fps up;
+//! it settles within a fraction of a second, then nothing is redrawn. Off in
 //! previews and tests (`Ui::ui_motion`), where every value is its target.
 use crate::canvas::{Canvas, Moving};
 use reborn_core::AppModel;
@@ -15,6 +15,8 @@ use std::{
 /// Rates of the exponential approach: ≈95 % of the way in 3/rate seconds.
 pub const QUICK: f32 = 24.; // ≈125 ms: focus, switches
 pub const CALM: f32 = 16.; // ≈190 ms: scrolling, sheets, fades
+/// One frame of the motion, seconds.
+const FRAME: f32 = 1. / 60.;
 
 struct Spring {
     value: f32,
@@ -71,10 +73,17 @@ impl Motion {
             spring.value = start.unwrap_or(target);
             spring.last = now;
         }
+        // A value at rest is not drawn, so the time since its last frame is the pause before
+        // this input: its glide starts with one frame. A late frame moves two at most.
+        let longest = if spring.value == spring.target {
+            FRAME
+        } else {
+            2. * FRAME
+        };
         let dt = now
             .saturating_duration_since(spring.last)
             .as_secs_f32()
-            .min(0.1);
+            .min(longest);
         spring.last = now;
         spring.frame = frame;
         spring.target = target;
@@ -146,6 +155,7 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
     let mut band: Option<(f32, usize)> = None;
     // Smooth Scrolling off (Y2Reborn #114): lists and their highlight jump; the rest still moves.
     let glide = m.settings.smooth_scrolling;
+    let mut skin_lists = 0;
     for mark in &marks {
         match *mark {
             Moving::Focus { .. } if !glide => {}
@@ -174,9 +184,12 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
                 ..
             } => {
                 // One spring per list: a skin's sheet list (layer 3) and the list under it
-                // (layer 2) scroll apart (Y2Reborn #237).
+                // (layer 2) scroll apart (Y2Reborn #237), and so do two lists of one screen (Y2Linux #223).
                 let key = match *mark {
-                    Moving::Rows { layer, .. } => format!("list:{layer}:{screen}"),
+                    Moving::Rows { layer, .. } => {
+                        skin_lists += 1;
+                        format!("list:{skin_lists}:{layer}:{screen}")
+                    }
                     _ => format!("list:{screen}"),
                 };
                 let target = match *mark {
@@ -313,7 +326,11 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
             off,
         } = *mark
         {
-            for q in &mut c.draw[start..end] {
+            // Those of a row outside the list stay hidden: they stood over the title.
+            for q in c.draw[start..end]
+                .iter_mut()
+                .filter(|q| q.color & 0xFF != 0)
+            {
                 let mid = q.y + q.h / 2.;
                 let covered = pill.is_some_and(|(top, bottom)| mid > top && mid < bottom);
                 q.color = if covered { on } else { off };
@@ -459,5 +476,32 @@ mod tests {
             ),
             200.
         );
+    }
+
+    #[test]
+    fn a_value_at_rest_starts_its_glide_with_one_frame_not_with_the_pause() {
+        let m = Motion::default();
+        let t0 = Instant::now();
+        m.begin_frame();
+        m.ease("y", None, 0., CALM, 0.3, t0);
+        // Nothing moves, so nothing is drawn for two seconds; then a wheel step.
+        m.begin_frame();
+        let first = m.ease("y", None, 53., CALM, 0.3, t0 + Duration::from_secs(2));
+        let frame = 53. * (1. - (-CALM / 60.).exp());
+        assert!(first > 0. && first <= frame + 0.01, "{first} > {frame}");
+    }
+
+    #[test]
+    fn a_late_frame_moves_no_further_than_two_frames() {
+        let m = Motion::default();
+        let t0 = Instant::now();
+        m.begin_frame();
+        m.ease("y", None, 0., CALM, 0.3, t0);
+        m.begin_frame();
+        let first = m.ease("y", None, 530., CALM, 0.3, t0);
+        m.begin_frame();
+        let late = m.ease("y", None, 530., CALM, 0.3, t0 + Duration::from_millis(100));
+        let two = (530. - first) * (1. - (-CALM / 30.).exp());
+        assert!(late - first <= two + 0.01, "{} > {two}", late - first);
     }
 }

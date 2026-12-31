@@ -6,8 +6,7 @@
 use crate::{eq, AudioOutput, EqBand, Settings};
 use serde::{Deserialize, Serialize};
 
-/// Outputs remembered besides the one in use, the least recently used dropped first: the bound the
-/// per-device codec memory proposes (docs/architecture/bluetooth-codecs.md, 32 devices).
+/// Outputs remembered besides the one in use, the least recently used dropped first.
 pub const MAX_OUTPUT_EQS: usize = 32;
 /// Bands a saved five-band equalizer keeps (the band editor takes indices below 8).
 const SAVED_BANDS: usize = 8;

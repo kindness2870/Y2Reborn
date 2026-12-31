@@ -1,5 +1,5 @@
 //! Moving an item to another place in a list: Home's places (Customize > Home Menu, Y2Reborn #53)
-//! and the Playlists list (#33). Hold Select on an item (a playlist: its menu's Move), turn the
+//! and the Playlists list (#33); the app drawer's tiles use the same steps (`app_drawer`). Hold Select on an item (a playlist: its menu's Move), turn the
 //! wheel to carry it, Select to place it, Back to leave it where it was. Settings modes that take
 //! the wheel (the Brightness card) come in through the same entry.
 use crate::*;
@@ -13,7 +13,7 @@ pub(crate) struct Carry {
 }
 
 impl Carry {
-    fn at(place: usize) -> Self {
+    pub(crate) fn at(place: usize) -> Self {
         Self {
             from: place,
             to: place,
@@ -33,13 +33,13 @@ impl Carry {
 }
 
 /// What a key press does to a list while an item is carried.
-enum CarryInput {
+pub(crate) enum CarryInput {
     Moved(Carry),
     Place,
     Cancel,
 }
 
-fn carry_input(carry: Carry, action: Action, count: usize) -> CarryInput {
+pub(crate) fn carry_input(carry: Carry, action: Action, count: usize) -> CarryInput {
     match action {
         Action::Select => CarryInput::Place,
         Action::Back | Action::Home => CarryInput::Cancel,
@@ -62,6 +62,9 @@ impl Ui {
             return Some(effect);
         }
         if let Some(effect) = self.home_move_input(m, action) {
+            return Some(effect);
+        }
+        if let Some(effect) = self.app_move_input(m, action) {
             return Some(effect);
         }
         self.playlist_order_input(m, action)

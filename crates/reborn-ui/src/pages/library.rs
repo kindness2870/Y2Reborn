@@ -1,8 +1,8 @@
-//! Settings → Library, and its Wi-Fi Share page: the address and the code another device needs, or
+//! Settings → Music & Storage, and its Wi-Fi Share page: the address and the code another device needs, or
 //! why sharing is not running.
 use super::*;
 
-/// Settings → Library: the scan, the storages, Wi-Fi Share and Last.fm.
+/// Settings → Music & Storage: the scan, the storages, Wi-Fi Share and Last.fm.
 pub(super) fn page(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
     if m.navigation.filter == crate::SHARE {
         return share(ui);
@@ -18,21 +18,41 @@ pub(super) fn page(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
     let storage = free_text(&m.platform.snapshot.storage.internal)
         .map(|t| t.split(" free").next().unwrap_or("").to_owned() + " free")
         .unwrap_or_default();
+    if m.navigation.filter == crate::for_you::HISTORY {
+        return crate::for_you::history(ui, m);
+    }
+    if m.navigation.filter == crate::list_actions::UNREAD {
+        return Page::rows(crate::list_actions::unread_rows(m));
+    }
+    let mut unread = vec![];
+    if !m.library.unread.is_empty() {
+        let n = m.library.unread.len();
+        let files = crate::components::count(n, "file", "files");
+        unread.push(row("Unreadable Files", "unread_files", files).with_kind(RowKind::Chevron));
+    }
+    let mut rows = vec![
+        disabled(
+            row("Scan for Music", "scan_library", scan),
+            !m.library.scanning,
+        ),
+        row("Storage", "storage", storage).with_kind(RowKind::Chevron),
+        row("Wi-Fi Share", "wifi_share", "Copy music over Wi-Fi").with_kind(RowKind::Chevron),
+        row("Find Lyrics Online", "find_lyrics", "")
+            .with_kind(RowKind::Toggle(m.settings.find_lyrics)),
+        row("Last.fm", "lastfm", lastfm_summary(ui, m)).with_kind(RowKind::Chevron),
+        row(
+            "Listening History",
+            crate::for_you::HISTORY,
+            if m.settings.learn { "On" } else { "Off" },
+        )
+        .with_kind(RowKind::Chevron),
+    ];
+    // Only while there are any: right under the scan that left them out.
+    rows.splice(1..1, unread);
     let last = m.library.last_scan.as_ref().filter(|_| !m.library.scanning);
     Page {
         status: last.and_then(crate::components::left_out_note),
-        // Settings v2: what Home shows and how the lists read are about your music too.
-        ..Page::rows(vec![
-            row("Home Menu", "home_menu", home_summary(m)).with_kind(RowKind::Chevron),
-            row("Browsing", "customize:browsing", "").with_kind(RowKind::Chevron),
-            disabled(
-                row("Scan for Music", "scan_library", scan),
-                !m.library.scanning,
-            ),
-            row("Storage", "storage", storage).with_kind(RowKind::Chevron),
-            row("Wi-Fi Share", "wifi_share", "Copy music from a phone").with_kind(RowKind::Chevron),
-            row("Last.fm", "lastfm", lastfm_summary(ui, m)).with_kind(RowKind::Chevron),
-        ])
+        ..Page::rows(rows)
     }
 }
 
@@ -44,8 +64,8 @@ fn share(ui: &Ui) -> Page {
     );
     if !online {
         return Page::hero(
-            "Wi-Fi Share Needs Wi-Fi",
-            "Connect the player to the same network as your phone or computer.",
+            "Connect to Wi-Fi",
+            "Connect both devices to the same Wi-Fi network.",
         )
         .with_rows(vec![row("Connect to Wi-Fi", "radio_wifi", "")]);
     }

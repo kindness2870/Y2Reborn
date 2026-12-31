@@ -1,6 +1,8 @@
 # Synchronized lyrics
 
-Open the Now Playing options menu (hold Select) and select **Lyrics**. Reborn shows the lyrics of
+On Now Playing press Select and choose **Lyrics**, or give a button the **Lyrics** command
+([Button Mapper](ui/REBORN-BUTTON-MAPPER.md)). The page is Now Playing's reading side: the cover's colour, the line being
+sung in white, and the song's time below. Reborn shows the lyrics of
 the song playing: from a `.lrc` file beside it, or, without one, from the song's own tags. While
 lyrics are shown and the music plays, the screen stays on, as it does for a film; paused, it turns
 off after the usual time.
@@ -15,8 +17,8 @@ Music/Homeward.lrc
 The reader checks `.lrc`, then `.LRC`, in that directory on Internal Storage or an available
 SD-card source. Without a `.lrc` file it reads the lyrics stored in the song's tags (MP3 USLT, FLAC
 and Ogg `LYRICS` or `UNSYNCEDLYRICS`, M4A lyrics). Tag lyrics with LRC timestamps follow the music
-like a `.lrc` file; plain tag lyrics show as text you scroll with the wheel. It never searches the
-internet. Radio retains its existing menu. This example uses original demonstration lyrics:
+like a `.lrc` file; plain tag lyrics show as text you scroll with the wheel. Only with **Find
+Lyrics Online** on does it look further ([below](#lyrics-from-online)). Radio retains its existing menu. This example uses original demonstration lyrics:
 
 ```lrc
 [ar:Reborn original examples]
@@ -33,30 +35,53 @@ Negative offsets delay them. The final valid offset applies to the entire file; 
 below zero clamp to zero. Multiple timestamps repeat a line. Valid entries are sorted by time,
 preserving file order for equal times; simultaneous lines share the accent. Before the first
 timestamp no line is highlighted. The final line remains until the track changes. Empty timed
-lines mark instrumental breaks.
+lines, and lines of only `♪`, are breaks: three dots fill until the words return.
 
 The parser accepts integer minutes, two-digit seconds from 00–59, and optional one-, two- or
 three-digit fractional seconds. UTF-8 BOM, LF/CRLF and Unicode text are supported. Metadata such
 as `[ar:]`, `[ti:]` and `[al:]` is ignored; the header uses the playing song's title. Malformed
-timestamps and untimed lines are ignored. Invalid encoding or limits produce a readable error
-without changing playback. Enhanced word timing, translation selection, embedded lyrics and
-automatic downloads are outside this implementation. Missing glyphs use the existing font fallback.
+timestamps and untimed lines are ignored; a file without any timestamp shows as plain text. Invalid encoding or limits produce a readable error
+without changing playback. Enhanced word timing and translation selection
+are outside this implementation. Missing glyphs use the existing font fallback.
 
 ## Controls
 
 | Input in Lyrics | Action |
 | --- | --- |
-| Wheel | Browse the text without seeking audio |
-| Centre | Return to following the current line |
-| Back | Return to Now Playing |
+| Wheel | Pick a line; the music plays on. Lyrics without times scroll |
+| Centre | Play from the picked line (paused, the song moves there and stays paused). On an empty page with the button: turn on Find Lyrics Online |
+| Centre held | **Wrong Lyrics**, for lyrics found online |
+| Back | Let the picked line go; otherwise leave Lyrics |
 | Play/Pause, Previous/Next, held seeks, volume | Existing global playback actions |
 
-There is no new global gesture. Track changes and seeking return the viewer to the audio
+While a line is picked, the time line shows its time and a knob where Centre would jump to. After five
+seconds without input the page returns to the line being sung. Track changes and seeking return the viewer to the audio
 position. Paused lyrics remain at the paused position. Reduced UI motion skips scroll easing.
 Close and reopen Lyrics to reload a sidecar edited while it was open.
 
-Missing files show **No lyrics found**, followed by
-“Add an .lrc file beside your song to display synced lyrics.”
+Without lyrics the page says **No lyrics found** and what would help; with Find Lyrics Online off, a button turns it on
+(for songs that can be asked about).
+
+## Lyrics from online
+
+**Settings → Music & Storage → Find Lyrics Online** (off at first): when you open Lyrics for a song that
+brings none, the player asks [LRCLIB](https://lrclib.net), a free service without accounts. The song's
+own `.lrc` file or tags always come first, and your music files are never changed.
+
+- **What is sent:** the artist, title, album and length of that one song, and the name and version of
+  Reborn. LRCLIB sees the internet address, as every website does.
+- **When:** only while Lyrics is open and Wi-Fi is connected; never for audiobooks, podcasts, radio or
+  songs without an artist and title. If the names as tagged are unknown, it asks once more without the
+  album, then with the first artist only and the title without “(feat. …)”.
+- **What is kept:** the answer, in `cache/lyrics` below Reborn's data folder, so it shows without Wi-Fi
+  next time. A song LRCLIB doesn't know is asked about again after two weeks. **Clear Cache** removes
+  all of it.
+- **Wrong words:** hold **Select** in Lyrics → **Wrong Lyrics**. They don't come back until the cache is
+  cleared.
+
+LRCLIB allows about 90 questions a minute for one internet address; the player asks one to three times for a
+song. When LRCLIB asks for a pause, the player keeps it (`crates/reborn-platform/src/lrclib.rs`).
+The rights to lyrics stay with their owners; Reborn hosts none.
 
 ## Architecture and resource bounds
 
@@ -81,8 +106,10 @@ entries, 32 timestamps per input line and 256 KiB of expanded lyric text. Repeat
 share parsed strings. Rows and entry centers are bounded by these limits; only visible rows are
 drawn. These are resource bounds, not on-device memory or latency qualification.
 
-The screen uses existing native fonts, skin colors and opaque clipping bands. It does not add
-`{lyrics}`, change the skin compiler, or edit any of the seventeen shipped skins. Custom skins
+Rows fade at both edges. While music plays the page is drawn once a second for its time line, which is flat for that
+reason: Now Playing's wave would redraw all the time. The screen uses existing native fonts and skin colors, without
+the cover's glow in a skin. It does not add
+`{lyrics}`, change the skin compiler, or edit any of the shipped skins. Custom skins
 use the ordinary native fallback in their existing colors.
 
 ## Verification and previews

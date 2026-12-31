@@ -1,0 +1,43 @@
+name: 🎨 Submit a skin
+description: Share your skin in the skin store. Easiest from the website, which checks it and fills this in.
+title: "Skin: "
+labels: [skin]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The easiest way is the [Submit a skin](https://schulzcode.github.io/Y2Reborn/skins/submit.html) page: it checks your skin, makes the zip and fills in this form.
+        **Everything here is public**, also if the skin isn't accepted.
+  - type: textarea
+    id: skin
+    attributes:
+      label: The skin
+      description: Drag the zip into this box and wait until its name appears as a link.
+    validations:
+      required: true
+  - type: dropdown
+    id: license
+    attributes:
+      label: Licence
+      description: What others may do with your skin.
+      options:
+        - CC BY 4.0
+        - CC BY-SA 4.0
+        - CC0 1.0
+        - MIT
+    validations:
+      required: true
+  - type: textarea
+    id: origin
+    attributes:
+      label: Where do the pictures and fonts come from?
+      placeholder: e.g. I drew the pictures; the font is Inter (SIL Open Font License).
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before you submit
+      options:
+        - label: I made this skin or may share everything in it, and it has no copied logos and no fonts that may not be passed on.
+          required: true

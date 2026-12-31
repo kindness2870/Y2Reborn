@@ -6,7 +6,7 @@ use crate::{
     screens::{is_current, row_track, screen_title, visible_rows_for},
     text::{self, Face},
     theme::{alpha, color, HEIGHT, WIDTH},
-    Item, Ui,
+    Ui,
 };
 use reborn_core::{AppModel, MediaSource, Screen, Track};
 use reborn_graphics::{Quad, Tex};
@@ -49,7 +49,7 @@ pub fn home(
         );
         let sub = format!(
             "{}  ·  {} / {}",
-            crate::names_or_unknown(&t.artist),
+            crate::track_by(t),
             components::time(m.position_ms),
             components::time(t.duration_ms)
         );
@@ -194,20 +194,32 @@ const MUSIC_H: f32 = 56.;
 pub(crate) const MUSIC_ROWS: usize = 5;
 
 pub fn music(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactive: bool) {
-    components::status_bar(c, ui, m, "Music", true);
+    components::status_bar(c, ui, m, &screen_title(m), true);
+    if crate::for_you::on(m) {
+        let page = crate::pages::page(ui, m, tracks);
+        // Words in place of a list, or above what can still be done.
+        if page.hero.is_some() {
+            let focus = m.navigation.focus.min(page.rows.len().saturating_sub(1));
+            return crate::views_settings::group_page(c, ui, m, &page, focus, interactive, 38.);
+        }
+    }
     let rows = ui.rows(m, tracks);
     let focus = m.navigation.focus.min(rows.len().saturating_sub(1));
     let first = components::list_window(m, focus, MUSIC_ROWS);
     let rows_at = c.draw.len();
     for (i, row) in rows.iter().enumerate().skip(first).take(MUSIC_ROWS) {
         let (tint, icon) = match row.key.as_str() {
-            "artists" => (0x6EA0FFFF, Icon::Person),
+            "artists" | "album_artists" => (0x6EA0FFFF, Icon::Person),
             "albums" => (0xFF7A59FF, Icon::Vinyl),
             "tracks" => (0x38C9B4FF, Icon::Headphones),
             "genres" => (0xA07BFFFF, Icon::Note),
             "list:recent:added" => (0xFFC14DFF, Icon::Plus),
             "list:recent:played" => (0xFF6FAEFF, Icon::Refresh),
             "list:most:played" => (0xFF5C7AFF, Icon::Trend),
+            key if key == crate::for_you::PAGE || crate::for_you::on(m) => {
+                crate::for_you::mark(key)
+            }
+            key if crate::Ui::is_shelf(m.screen) => shelf_mark(key, m.screen == Screen::Videos),
             _ => (0x5CCB7AFF, Icon::Folder),
         };
         let y = 42. + (i - first) as f32 * MUSIC_H;
@@ -223,6 +235,21 @@ pub fn music(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactiv
     });
     let height = MUSIC_ROWS as f32 * MUSIC_H - 8.;
     components::scroll_rail(c, 46., height, first, rows.len(), MUSIC_ROWS, ui.accent());
+}
+
+/// The colour and sign of a start page's row, as Music's rows of the same meaning.
+fn shelf_mark(key: &str, videos: bool) -> (u32, Icon) {
+    if key.starts_with(crate::shelves::CONTINUE) {
+        return (0xFF7A59FF, Icon::Play);
+    }
+    match key.rsplit(':').next().unwrap_or(key) {
+        "all" if videos => (0x38C9B4FF, Icon::Eye),
+        "all" => (0x38C9B4FF, Icon::Book),
+        "authors" => (0x6EA0FFFF, Icon::Person),
+        "series" => (0xA07BFFFF, Icon::Vinyl),
+        "recent" => (0xFFC14DFF, Icon::Plus),
+        _ => (0x5CCB7AFF, Icon::Folder),
+    }
 }
 
 fn recently_added(c: &mut Canvas, ui: &Ui, tracks: &[Track]) {
@@ -259,6 +286,9 @@ pub fn browse(
     if count == 0 {
         components::status_bar(c, ui, m, &screen_title(m), true);
         return empty(c, ui, m, interactive);
+    }
+    if crate::shelves::is_start(m) {
+        return music(c, ui, m, tracks, interactive);
     }
     match m.screen {
         Screen::Albums | Screen::Audiobooks if crate::cover_flow(m) => {
@@ -318,6 +348,11 @@ fn song_list(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactiv
                 Icon::Shuffle
             };
             c.icon(icon, 39., y + 26., 24., accent);
+        } else if row.key.starts_with(crate::shelves::PAGE)
+            && art_track.is_none_or(|(_, t)| ui.cover_missing(components::art_key(t)))
+        {
+            // A folder, or a show without a cover.
+            c.icon(Icon::Folder, 39., y + 26., 24., 0x6EA0FFFF);
         } else if artists {
             // Artists are round.
             cover(c, ui, art_track, 20., y + 7., 38.);
@@ -337,7 +372,8 @@ fn song_list(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactiv
         };
         c.text_mid(
             70.,
-            y + 18.,
+            // A row without a second line stands in the middle.
+            y + if row.secondary.is_empty() { 26. } else { 18. },
             340. - tail_w,
             &row.label,
             title_face,
@@ -350,6 +386,9 @@ fn song_list(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactiv
         };
         let sub_color = if playing { accent } else { color::MUTED };
         c.text_mid(70., y + 36., 340. - tail_w, &sub, Face::R11, sub_color);
+        if let Some(done) = row.progress {
+            place_line(c, 70., y + 46., 340. - tail_w, done, accent);
+        }
         if let Some(on) = mark {
             components::select_mark(c, WIDTH - 50., y + 26., on, accent);
         } else if let Some(t) = song {
@@ -373,9 +412,16 @@ fn song_list(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactiv
     if count > visible {
         components::scroll_rail(c, 44., 286., scroll, count, visible, accent);
     }
-    if m.screen == Screen::Tracks || m.screen == Screen::Artists {
+    if matches!(m.screen, Screen::Tracks | Screen::Artists) || crate::shelves::lettered(m) {
         letter_bubble(c, ui, m, tracks, focus);
     }
+}
+
+/// How far a book, an episode or a film was heard or seen, under its row.
+fn place_line(c: &mut Canvas, x: f32, y: f32, w: f32, per_mille: u16, accent: u32) {
+    c.rrect(x, y, w, 2., 1., alpha(color::TEXT, 0x28));
+    let done = w * f32::from(per_mille.min(1000)) / 1000.;
+    c.rrect(x, y, done.max(2.), 2., 1., accent);
 }
 
 /// The large letter shown while a long list is scrolling fast; while it
@@ -412,7 +458,7 @@ pub(crate) fn letter_bubble(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Tra
 // ---------------------------------------------------------------- album grid
 
 fn albums_grid(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactive: bool) {
-    components::status_bar(c, ui, m, &screen_title(m), true);
+    components::status_bar(c, ui, m, &ui.list_title(m), true);
     let count = ui.row_count(m, tracks);
     let focus = m.navigation.focus.min(count.saturating_sub(1));
     let focus_row = focus / 4;
@@ -437,6 +483,9 @@ fn albums_grid(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interact
         } else {
             cover_rounded(c, ui, art, x, y, size, 8.);
             c.rrect(x, y, size, size, 8., 0x00000046);
+        }
+        if let Some(on) = ui.selection_mark(m, &row.key) {
+            components::select_mark(c, x + size - 14., y + 14., on, ui.accent());
         }
     }
     if let Some(row) = ui.row_at(m, tracks, focus) {
@@ -505,9 +554,14 @@ pub(crate) fn album_line(total: crate::AlbumTotal) -> String {
 // ------------------------------------------------------------ album / artist
 
 pub(crate) fn pill_row(c: &mut Canvas, x: f32, y: f32, labels: &[(&str, bool)], interactive: bool) {
+    // Three with long names stand closer inside, so that the last one ends on the screen.
+    let gaps = 12. * labels.len().saturating_sub(1) as f32;
+    let words: f32 = labels.iter().map(|(l, _)| text::width(Face::S13, l)).sum();
+    let room = (WIDTH - 16. - x - gaps - words) / labels.len().max(1) as f32;
+    let pad = room.clamp(16., 44.);
     let mut x = x;
     for (label, focused) in labels {
-        let w = text::width(Face::S13, label) + 44.;
+        let w = text::width(Face::S13, label) + pad;
         components::button(c, x, y, w, 34., label, Face::S13, interactive && *focused);
         x += w + 12.;
     }
@@ -533,7 +587,6 @@ fn album_page(
     // The header stays; only the songs under it scroll (8.37).
     let lead = ui.header_lead(m, tracks);
     let first = components::header_list_first(focus, lead, count, m.navigation.scroll);
-    let rows_all = ui.visible_rows(m, tracks, 0, 1);
     // Opening from Cover Flow: the centre cover flies into the header box.
     let opening = ui
         .transition_progress()
@@ -558,7 +611,7 @@ fn album_page(
             let number = if t.track > 0 {
                 t.track as usize
             } else {
-                index - 1
+                index + 1 - lead
             };
             c.text_mid_center(
                 34.,
@@ -630,17 +683,18 @@ fn album_page(
             Face::R15,
             color::TEXT,
         );
-        if let Some(Item { secondary, .. }) = rows_all.first() {
-            c.text_mid(144., 119., 310., secondary, Face::R11, color::MUTED);
-        }
+        let detail = ui.page_detail(m, tracks);
+        c.text_mid(144., 119., 310., &detail, Face::R11, color::MUTED);
     }
-    pill_row(
-        c,
-        144.,
-        134.,
-        &[("Play All", focus == 0), ("Shuffle All", focus == 1)],
-        interactive,
-    );
+    if lead > 0 {
+        pill_row(
+            c,
+            144.,
+            134.,
+            &[("Play All", focus == 0), ("Shuffle All", focus == 1)],
+            interactive,
+        );
+    }
     if let Some(t) = opening {
         fly_in(c, rows_at..rows_end, cover_at, rest_at, t);
     }
@@ -703,7 +757,7 @@ fn artist_page(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interact
     cover(c, ui, key, 24., 52., 64.);
     c.round_off(24., 52., 64., 32., color::BG);
     let all = ui.rows(m, tracks);
-    let play = all.first();
+    let lead = ui.header_lead(m, tracks);
     if let Some(t) = head {
         c.text_mid(
             108.,
@@ -716,36 +770,40 @@ fn artist_page(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interact
             Face::S25,
             color::TEXT,
         );
-        let albums = all.len().saturating_sub(ARTIST_HEAD);
+        let albums = all.len().saturating_sub(lead);
         let sub = format!(
             "{} · {}",
             components::count(albums, "album", "albums"),
-            play.map(|p| p.secondary.split(" · ").next().unwrap_or("").to_owned())
+            ui.page_detail(m, tracks)
+                .split(" · ")
+                .next()
                 .unwrap_or_default()
         );
         c.text_mid(108., 96., 350., &sub, Face::R13, color::MUTED);
     }
-    pill_row(
-        c,
-        108.,
-        112.,
-        &[("Play All", focus == 0), ("Shuffle All", focus == 1)],
-        interactive,
-    );
+    if lead > 0 {
+        pill_row(
+            c,
+            108.,
+            112.,
+            &[("Play All", focus == 0), ("Shuffle All", focus == 1)],
+            interactive,
+        );
+    }
     components::section_label(c, 28., 172., "Albums");
     // Three covers at a time, the focused one lifted.
-    let albums = all.len().saturating_sub(ARTIST_HEAD);
+    let albums = all.len().saturating_sub(lead);
     if albums == 0 {
         return;
     }
-    let album_focus = focus.saturating_sub(ARTIST_HEAD);
+    let album_focus = focus.saturating_sub(lead);
     let first = album_focus.saturating_sub(2);
     for slot in 0..3usize.min(albums - first) {
         let index = first + slot;
-        let Some(row) = all.get(ARTIST_HEAD + index) else {
+        let Some(row) = all.get(lead + index) else {
             continue;
         };
-        let selected = interactive && focus >= ARTIST_HEAD && index == album_focus;
+        let selected = interactive && focus >= lead && index == album_focus;
         let x = 24. + slot as f32 * 150.;
         let art = row.art.and_then(|a| tracks.get(a).map(|t| (a, t)));
         if selected {
@@ -782,7 +840,7 @@ fn artist_page(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interact
         .collect();
     ahead.sort_by_key(|index| (index.abs_diff(album_focus), *index < album_focus));
     for index in ahead {
-        let art = all.get(ARTIST_HEAD + index).and_then(|row| row.art);
+        let art = all.get(lead + index).and_then(|row| row.art);
         if let Some((at, track)) = art.and_then(|a| tracks.get(a).map(|t| (a, t))) {
             let key = components::art_key(track);
             if !ui.thumb_resident(key) {
@@ -793,9 +851,6 @@ fn artist_page(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interact
 }
 
 /// Albums either side of the focus on an artist's page whose covers are loaded before they show.
-/// The rows above an artist's albums: Play All and Shuffle All (Y2Reborn #245).
-const ARTIST_HEAD: usize = 2;
-
 const COVERS_AHEAD: usize = 5;
 
 // ------------------------------------------------------------------- folders
@@ -911,35 +966,41 @@ pub(crate) fn empty(c: &mut Canvas, ui: &Ui, m: &AppModel, interactive: bool) {
 
 /// The empty library's one button; Select on the empty list presses it.
 pub(crate) const SCAN_FOR_MUSIC: &str = "Scan for Music";
+/// The same button on an empty Audiobooks, Podcasts or Videos.
+pub(crate) const SCAN_FOR_FILES: &str = "Scan for New Files";
 
 pub(crate) fn empty_copy(m: &AppModel) -> (&'static str, &'static str, Option<&'static str>) {
     if m.screen == Screen::Queue {
         return (
-            "Nothing Up Next",
-            "Choose an album, artist or song to start listening.",
+            "Queue empty",
+            "Choose a song, album or artist to start listening.",
             Some("Browse Music"),
         );
     }
     if m.library.scanning {
         return (
-            "Finding Your Music…",
-            "Your library appears here as music is found.",
+            "Scanning for music…",
+            "Songs appear here as the player finds them.",
             None,
         );
     }
     if !m.sources.iter().any(|s| s.online) {
         return (
             "Can't Read Your Music",
-            "Restart the player. If an SD card was removed, reinsert it.",
+            "Reinsert the SD card if you removed it, then restart the player.",
             None,
         );
     }
     if m.library.error.is_some() {
         return (
             "Scan Didn't Finish",
-            "Your existing music was kept. Scan again to finish.",
+            "Your library is intact. Scan again to finish.",
             Some(SCAN_FOR_MUSIC),
         );
+    }
+    if let Some((shelf, _)) = crate::shelves::of(m) {
+        let (title, body) = crate::shelves::empty_copy(shelf);
+        return (title, body, Some(SCAN_FOR_FILES));
     }
     let filter = m.navigation.filter.as_str();
     if m.screen == Screen::Tracks
@@ -950,14 +1011,18 @@ pub(crate) fn empty_copy(m: &AppModel) -> (&'static str, &'static str, Option<&'
         .contains(&filter)
     {
         return (
-            "Nothing Played Yet",
-            "Songs show up here once you have listened to them.",
+            "No listening history",
+            "Songs appear here after you play them.",
             None,
         );
     }
+    if m.screen == Screen::Tracks && filter.starts_with(reborn_core::listening::FOR_YOU) {
+        let (title, body) = crate::for_you::empty_list(m);
+        return (title, body, None);
+    }
     (
         "No Music Yet",
-        "Connect Y2 to a computer and copy songs to Internal Storage or the SD card.",
+        "Connect the player to a computer and copy music to Internal Storage or the SD card.",
         Some(SCAN_FOR_MUSIC),
     )
 }

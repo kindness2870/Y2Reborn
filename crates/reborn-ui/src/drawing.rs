@@ -18,6 +18,8 @@ impl Ui {
         } else {
             frame
         };
+        let mut frame = frame;
+        crate::app_drawer::draw_launch(self, m, &mut frame);
         glyph_cache::end_frame(&frame);
         frame
     }
@@ -91,10 +93,7 @@ impl Ui {
     pub(crate) fn visible_count(&self, m: &AppModel, tracks: &[Track]) -> usize {
         self.skin
             .as_deref()
-            .and_then(|skin| {
-                let (key, _, _) = screens::skin_layout(skin, self, m, tracks)?;
-                skin.list_rows(key)
-            })
-            .unwrap_or_else(|| screens::visible_rows_for(m.screen))
+            .and_then(|skin| screens::skin_rows(skin, self, m, tracks))
+            .unwrap_or_else(|| screens::visible_rows(m))
     }
 }

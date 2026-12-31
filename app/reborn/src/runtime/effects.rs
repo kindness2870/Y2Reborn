@@ -17,6 +17,7 @@ impl Runtime {
             self.model.playback,
             PlaybackState::Playing | PlaybackState::Buffering
         );
+        self.listening_heard_press(&e);
         let result = self.run_effect(e);
         self.sleep_timer_follows_listener(before, was_playing);
         result
@@ -95,6 +96,8 @@ impl Runtime {
             e,
             Effect::None
                 | Effect::Platform(_)
+                | Effect::Apps(_)
+                | Effect::Store(_)
                 | Effect::WifiPower
                 | Effect::WifiScan
                 | Effect::WifiConnect { .. }
@@ -134,8 +137,24 @@ impl Runtime {
                 self.model.playback = PlaybackState::Stopped;
             }
             Effect::CancelDownload => client::abort_download(),
+            Effect::Apps(request) => {
+                if let Err(why) = self.apps_request(request) {
+                    self.ui.flash(why);
+                }
+            }
+            Effect::Store(request) => {
+                if let Err(why) = self.store_request(request) {
+                    self.ui.flash(why);
+                }
+            }
             Effect::Radio(request) => self.radio(request)?,
             Effect::LastFm(request) => self.lastfm_request(request)?,
+            Effect::ForYou(request) => self.for_you_request(request)?,
+            Effect::SetFindLyrics(on) => {
+                self.model.settings.find_lyrics = on;
+                self.checkpoint();
+            }
+            Effect::WrongLyrics => self.wrong_lyrics(),
             Effect::SetScrobbleLog(on) => {
                 self.model.settings.scrobble_log = on;
                 self.checkpoint();
@@ -189,6 +208,7 @@ impl Runtime {
             Effect::SeekTo(target) => self.seek_to(target),
             Effect::AdjustVolume(delta) => self.on_adjust_volume(delta)?,
             Effect::ScanLibrary => self.on_scan_library()?,
+            Effect::MarkProblem => self.mark_problem(),
             Effect::WifiPower => self
                 .wifi
                 .as_ref()
@@ -209,14 +229,14 @@ impl Runtime {
             Effect::WifiSaved(id) => self.send_wifi(wifi::Command::Saved(id))?,
             Effect::WifiForget(id) => self.send_wifi(wifi::Command::Forget(id))?,
             Effect::BluetoothPower => {
-                let on = !self.bt_state.powered;
+                let on = !self.bt_state.switched_on();
                 self.bluetooth
                     .as_ref()
                     .ok_or("Bluetooth unavailable")?
                     .commands
                     .try_send(bluetooth::Command::Power(on))
                     .map_err(|_| "Bluetooth busy")?;
-                self.bluetooth_off_by_user = !on;
+                self.bluetooth_owner_switch(on);
             }
             Effect::BluetoothScan => self.on_bluetooth_scan()?,
             Effect::BluetoothDevice { path, operation } => {
@@ -276,7 +296,9 @@ impl Runtime {
                 if !self.headless {
                     power::set_brightness(self.model.effective_brightness())?;
                 }
-                self.checkpoint();
+                // One wheel step of a slider, as with the volume (`on_adjust_volume`): saving the
+                // session here held up every step (Y2Linux #205).
+                self.dirty.mark_persistence();
             }
             Effect::ResetSettings => self.on_reset_settings()?,
             Effect::ForgetAllWifi => self.on_forget_all_wifi()?,
@@ -287,13 +309,18 @@ impl Runtime {
                     balance.clamp(-reborn_core::MAX_BALANCE, reborn_core::MAX_BALANCE);
                 self.playback.set_balance(self.model.settings.balance);
                 self.dirty.mark_both();
-                self.checkpoint();
             }
             Effect::SetCrossfade(milliseconds) => self.on_set_crossfade(milliseconds)?,
             Effect::SetGapless(enabled) => self.on_set_gapless(enabled)?,
-            Effect::ScanThemes => self.scan_themes(),
+            Effect::ScanThemes => {
+                self.scan_themes();
+                self.read_own_skins();
+            }
             Effect::SetTheme(id) => match self.apply_theme(&id, true) {
                 Ok(()) => {
+                    skin_guard::fine(&self.root);
+                    self.skin_on_trial = false;
+                    self.ui.store.held_back = None;
                     self.model.settings.theme = id;
                     self.checkpoint();
                 }
@@ -325,7 +352,7 @@ impl Runtime {
             }
             Effect::SetFastScroll(fast) => {
                 self.model.settings.fast_scroll = fast;
-                self.checkpoint();
+                self.dirty.mark_persistence();
             }
             Effect::PlayBook(key, start) => self.start_book(&key, start)?,
             Effect::SetSleepTimer(choice) => self.set_sleep_timer(choice),
@@ -344,6 +371,25 @@ impl Runtime {
             }
             Effect::SetBookFinished(key, finished) => self.set_book_finished(&key, finished)?,
             Effect::ForgetBook(key) => self.forget_book(&key)?,
+            Effect::SetBrowsing(switch, on) => {
+                *self.model.settings.browsing(switch) = on;
+                self.checkpoint();
+            }
+            Effect::SetFavoriteArtist(name, on) => {
+                self.model.settings.favorite_artist(&name, on);
+                self.checkpoint();
+            }
+            Effect::SetBookChapters(key, shown) => self.set_book_chapters(key, shown),
+            Effect::DeleteFile(path) => self.delete_file(&path)?,
+            Effect::SetFilmWatched(path, watched) => {
+                let films = &mut self.model.library.films;
+                films.set_watched(&path, watched, books::now());
+                self.write_films();
+            }
+            Effect::ForgetFilm(path) => {
+                self.model.library.films.forget(&path);
+                self.write_films();
+            }
             Effect::LoadChapters(key) => {
                 if let Some(book) = self.book_by_key(&key) {
                     self.request_chapters(&book);
@@ -399,6 +445,10 @@ impl Runtime {
             }
             Effect::SetPlaylistOrder(order) => {
                 self.model.settings.playlist_order = order;
+                self.checkpoint();
+            }
+            Effect::SetAppOrder(order) => {
+                self.model.settings.app_order = order;
                 self.checkpoint();
             }
             Effect::SetHomePin(key, on) => {

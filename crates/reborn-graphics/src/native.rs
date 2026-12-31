@@ -432,7 +432,7 @@ impl Renderer {
                 slot.cell
             }
         };
-        let block = level_block(rgba, THUMB_SIZE).ok_or("thumbnail dimensions")?;
+        let block = level_block(rgba, THUMB_SIZE, true).ok_or("thumbnail dimensions")?;
         // SAFETY: the block is exactly one THUMB_CELL_W x THUMB_CELL_H RGBA
         // cell and the cell index is inside the atlas; GL copies it before returning.
         let r = unsafe {
@@ -492,7 +492,9 @@ impl Renderer {
         self.upload_art(rgba, true)
     }
     fn upload_art(&mut self, rgba: &[u8], collection: bool) -> Result<(), String> {
-        let block = level_block(rgba, ART_SIZE).ok_or("artwork dimensions")?;
+        // Only the collection's cover tilts (Cover Flow); the playing cover is
+        // also a full-screen backdrop, whose edge a clear gutter would soften.
+        let block = level_block(rgba, ART_SIZE, collection).ok_or("artwork dimensions")?;
         let (w, h) = level_cell(ART_SIZE);
         let started = Instant::now();
         // SAFETY: the block holds exactly w*h RGBA texels; GL synchronously copies it into the owned texture.

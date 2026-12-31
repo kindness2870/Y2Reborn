@@ -6,7 +6,9 @@ mod buttons;
 mod dark;
 mod diagnostics;
 mod eq_files;
+mod files;
 mod fm;
+mod for_you;
 mod graphics_recovery;
 mod lyrics;
 mod main_loop;
@@ -18,6 +20,7 @@ mod playlists;
 mod runtime;
 mod scrobbling;
 mod share;
+mod skin_guard;
 mod skins;
 mod sleep_timer;
 mod video;
@@ -276,6 +279,8 @@ struct Runtime {
     chapter_reader: Option<books::ChapterReader>,
     /// Book files whose chapter marks were asked for (each once).
     chapters_asked: HashSet<PathBuf>,
+    /// The films' places (`Films::generation`) as last written.
+    films_written: u64,
     /// The audiobook shelf as last written to `state/books.json`.
     shelf_written: reborn_core::books::Shelf,
     /// When playback was last paused (a book rewinds after a long pause).
@@ -311,6 +316,12 @@ struct Runtime {
     platform: Option<client::Client>,
     /// A refresh (not a user operation) is in flight.
     platform_refresh_pending: bool,
+    /// The answer of a running apps request, or the list asked for at the start.
+    apps_reply: Option<runtime::AppReply>,
+    skin_store: runtime::SkinStore,
+    app_store: runtime::AppStore,
+    /// The start with the chosen skin is still being watched (`skin_guard`).
+    skin_on_trial: bool,
     platform_observed: bool,
     /// "Internal Storage is ready" was said this start.
     announced_setup: bool,
@@ -318,6 +329,9 @@ struct Runtime {
     asked_reports: bool,
     /// Remaining frames of the first-frame fade from the boot mark into the UI.
     boot_fade: u8,
+    /// Reborn is back from an app (not the player's start): until then a cable that shows up was
+    /// there before.
+    cable_known_until: Option<Instant>,
     thumbs: Option<artwork::Worker>,
     playback: playback::Playback,
     log: Observer,
@@ -332,6 +346,8 @@ struct Runtime {
     graphics_recovery: graphics_recovery::Recovery,
     /// The last screen wake, until its first frame was presented or retried.
     woke_at: Option<Instant>,
+    /// The last thing the owner asked for, by its name alone: what an error followed.
+    last_action: String,
     power: Value,
     kernel_events: Arc<Mutex<Vec<String>>>,
     background: background::Gate,
@@ -383,6 +399,8 @@ struct Runtime {
     radio_art_pending: Option<u64>,
     /// The key of the picture asked for the song restored at boot (see `track_art`).
     resume_art: Option<u64>,
+    /// What plays is written down, and For You is made from it.
+    listener: for_you::Listener,
     /// Playlist files are read and written on their own thread.
     playlist_worker: Option<playlists::Worker>,
     headless: bool,
@@ -429,6 +447,8 @@ struct Runtime {
     wifi_idle_failed: bool,
     /// Bluetooth was powered down at runtime while unused (power plan 2026-12, 3c).
     bt_idle_off: bool,
+    /// When the radio was asked back after idle, until the daemon says it is wanted again.
+    bt_restoring: Option<Instant>,
     /// The reason and output last written to `/run/y2/awake.json`.
     awake_published: Option<(reborn_platform::power::AwakeReason, &'static str)>,
 }
@@ -671,6 +691,7 @@ fn main_loop_interval(
     screen_off: bool,
     dirty: bool,
     gliding: bool,
+    animating: bool,
     playing: bool,
     since_frame: Duration,
 ) -> Duration {
@@ -687,7 +708,8 @@ fn main_loop_interval(
         // Bluetooth and AVRCP wake the loop at once. Position and track events wait at most this
         // long (Y2Reborn #176 follow-up: 20 wakeups a second down to 2).
         DARK_PLAYBACK_INTERVAL
-    } else if playing {
+    } else if playing || (animating && !screen_off) {
+        // A skin's moving pictures keep their pace while nothing plays (Y2Reborn #374).
         Duration::from_millis(50)
     } else if screen_off {
         Duration::from_secs(1)
@@ -754,9 +776,7 @@ fn refused_card_error(error: &str, sd: reborn_core::platform::SdCard) -> Option<
     }
     match sd {
         SdCard::NeedsRepair => Some("The SD card needs repair. Check it on a computer."),
-        SdCard::CheckTimedOut => {
-            Some("The SD card took too long to check. Remove it and insert it again.")
-        }
+        SdCard::CheckTimedOut => Some("SD card check timed out. Reinsert the card."),
         _ => None,
     }
 }
@@ -764,15 +784,14 @@ fn refused_card_error(error: &str, sd: reborn_core::platform::SdCard) -> Option<
 fn friendly_error(error: &str) -> String {
     let lower = error.to_ascii_lowercase();
     if lower.contains("a2dp peer required") {
-        return "Bluetooth headphones aren't connected. Connect them or choose the headphone jack."
-            .into();
+        return "Connect Bluetooth headphones or switch to the headphone jack.".into();
     }
     if lower.contains("connect bluetooth") || lower.contains("pause music") {
         // Already user language.
         return error.to_owned();
     }
     if lower.contains("source offline") || lower.contains("source unavailable") {
-        return "This song is on storage that isn't available. Reinsert the SD card.".into();
+        return "Reinsert the SD card to play this song.".into();
     }
     if lower.contains("not inserted") {
         return "Insert an SD card first.".into();
@@ -787,7 +806,7 @@ fn friendly_error(error: &str) -> String {
         return "Not ready yet. Try again in a moment.".into();
     }
     if lower.contains("busy") {
-        return "Still working on the last request. Try again in a moment.".into();
+        return "Still finishing the last request. Try again shortly.".into();
     }
     if lower.contains("timeout") {
         return "That took too long. Please try again.".into();
@@ -836,8 +855,8 @@ fn startup_phase(log: &Observer, started: Instant, phase: &str) {
 fn install_refusal(error: &str) -> String {
     use reborn_core::platform::UpdateProblem;
     match client::update_problem(error) {
-        UpdateProblem::NeedsCharge => "Connect the charger or charge to half first".into(),
-        UpdateProblem::NeedsComputer => "This player needs a computer to update".into(),
+        UpdateProblem::NeedsCharge => reborn_ui::UPDATE_CHARGE_HINT.into(),
+        UpdateProblem::NeedsComputer => "Use a computer to update this player".into(),
         UpdateProblem::VerificationFailed => "The update couldn't be verified".into(),
         _ => "The update couldn't start. Nothing was changed.".into(),
     }

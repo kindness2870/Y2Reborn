@@ -136,6 +136,17 @@ main > section { max-width: var(--wide); margin: 0 auto; padding: clamp(2.25rem,
 .card:hover { background: var(--glass); border-color: var(--glass); transform: translateY(-2px); }
 .card p { color: var(--muted); margin: .5rem 0 0; font-size: .95rem; }
 
+/* What runs on what: programs, the SDK, the platform. */
+.layers { display: grid; gap: .7rem; margin: 2rem 0; }
+.layer { display: grid; gap: .7rem; }
+.layer.three { grid-template-columns: repeat(3, 1fr); }
+.layer > div { padding: 1.3rem 1.5rem; border-radius: var(--radius); background: var(--glass-faint); border: 1px solid var(--rule); }
+.layer.sdk > div { border-color: var(--accent); }
+.layer.base > div { background: var(--glass); }
+.layer p { color: var(--muted); margin: .4rem 0 0; font-size: .95rem; }
+.ways.two { grid-template-columns: 1fr 1fr; }
+.bar nav a[aria-current] { color: var(--text); font-weight: 600; }
+
 /* Feature sections */
 .feature { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2rem, 5vw, 4rem); align-items: center; }
 .feature.flip .copy { order: 2; }
@@ -173,6 +184,7 @@ figcaption { color: var(--dim); font-size: .82rem; margin-top: .5rem; text-align
 
 /* Skins */
 .skins { text-align: center; }
+.skins .actions { justify-content: center; }
 .skins .lead { margin: 0 auto 2rem; }
 .skin-stage { max-width: 560px; margin: 0 auto 1.5rem; }
 .skin-stage img { transition: opacity .18s ease; }
@@ -209,6 +221,8 @@ figcaption { color: var(--dim); font-size: .82rem; margin-top: .5rem; text-align
 /* Install */
 .ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 2rem; }
 .way { padding: 1.6rem; border-radius: var(--radius); background: var(--sheet); border: 1px solid var(--rule); }
+.install > h3 { margin: 2rem 0 .7rem; }
+.install > h3 + .lead { max-width: 52em; font-size: 1rem; }
 .way:first-child { border-color: rgba(110, 160, 255, .45); }
 .way p { color: var(--muted); font-size: .95rem; }
 .way ol { padding-left: 1.2rem; color: var(--muted); font-size: .95rem; }
@@ -231,7 +245,7 @@ footer { border-top: 1px solid var(--rule); padding: 2rem 1.25rem 3rem; color: v
 footer p { max-width: 760px; margin: 0 auto .8em; }
 
 @media (max-width: 900px) {
-  .bar nav { display: none; }
+  .layer.three, .ways.two, .cards.three { grid-template-columns: 1fr; }
   .bar .button { margin-left: auto; }
   .hero, .feature { grid-template-columns: 1fr; }
   .feature.flip .copy { order: 0; }
@@ -251,4 +265,91 @@ footer p { max-width: 760px; margin: 0 auto .8em; }
   .tour { height: auto; }
   .tour-stage { position: static; height: auto; padding: 4rem 1.25rem; }
   .tour-words, .tour-hint { display: none; }
+}
+
+/* Skins are warm and apps are blue, wherever the two stand next to each other. */
+.skin-tone { --tone: var(--warm); --tone-faint: rgba(255, 154, 90, .1); }
+.app-tone { --tone: var(--accent); --tone-faint: rgba(110, 160, 255, .1); }
+
+/* Every page but the start page */
+.wide > .top { padding-bottom: 1rem; }
+.wide h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); margin-bottom: .35em; }
+.jump { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.6rem; }
+.jump a { color: var(--muted); text-decoration: none; font-size: .92rem; padding: .4em 1em; border: 1px solid var(--glass); border-radius: 99px; }
+.jump a:hover { color: var(--text); background: var(--glass-faint); }
+.next { text-align: center; }
+.next .actions { justify-content: center; }
+
+/* Cards that show what they are about */
+.card.pictured { padding: 0 0 1.3rem; overflow: hidden; }
+.card.pictured img { width: 100%; border-bottom: 1px solid var(--rule); margin-bottom: 1.1rem; }
+.card.pictured h3, .card.pictured p { padding: 0 1.3rem; }
+.cards .all { grid-column: 1 / -1; text-align: center; margin: 1rem 0 0; }
+
+/* Skin or app? */
+.choose { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin: 2rem 0 1.4rem; }
+.pick { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: center; gap: 1.3rem; padding: 1.1rem; border-radius: var(--radius); border: 1px solid var(--tone); background: var(--tone-faint); color: var(--muted); text-decoration: none; transition: transform .15s ease, background .15s ease; }
+.pick:hover { transform: translateY(-3px); color: var(--text); }
+.pick img { border-radius: 12px; }
+.pick .whole { white-space: nowrap; }
+.pick strong { display: block; color: var(--text); font-size: 1.35rem; margin-bottom: .3rem; }
+.pick strong::after { content: " →"; color: var(--tone); }
+
+/* A maker's path: numbered stages on a line */
+.path > .eyebrow, .guide-lists h3 { color: var(--tone); }
+.stages { list-style: none; counter-reset: stage; margin: 2.4rem 0 0; padding: 0; }
+.stage { counter-increment: stage; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(1.4rem, 4vw, 3rem); align-items: start; padding: 0 0 3.2rem 4.2rem; }
+.stage::before { content: counter(stage); position: absolute; left: 0; top: -.35rem; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: var(--tone); color: var(--bg); font-weight: 700; z-index: 1; }
+.stage:not(:last-child)::after { content: ""; position: absolute; left: calc(1.3rem - 1px); top: 2.6rem; bottom: 0; width: 2px; background: var(--tone); opacity: .3; }
+.stage:last-child { padding-bottom: 0; }
+.stage h3 { font-size: 1.5rem; margin-bottom: .6rem; }
+.stage p { color: var(--muted); }
+.stage p strong { color: var(--text); font-weight: 600; }
+.stage > * { min-width: 0; }
+.stage .copy-box + .copy-box, .stage .code + .code { margin-top: .9rem; }
+.stage .note { margin: .9rem 0 0; }
+.stage .ticks { color: var(--muted); padding-left: 1.2rem; margin: 0 0 1rem; }
+.stage .ticks ::marker { color: var(--tone); }
+.stage .also { font-size: .92rem; margin: .9rem 0 0; }
+.stage .hand-in { margin: 1.4rem 0 0; }
+.stage .hand-in .button { color: var(--bg); }
+.read { display: block; padding: .75rem 1.1rem; border-radius: 14px; border-left: 3px solid var(--tone); background: var(--tone-faint); color: var(--text); font-weight: 600; text-decoration: none; }
+.read::after { content: " →"; color: var(--tone); }
+.read:hover { background: var(--glass); }
+.read small { display: block; color: var(--dim); font-weight: 400; font-size: .8rem; }
+.aside { padding: 1.3rem 1.5rem; border-radius: 16px; background: var(--sheet); border: 1px solid var(--rule); font-size: .95rem; }
+.aside h4 { margin: 0 0 .4rem; font-size: 1rem; }
+.aside p + h4 { margin-top: 1.2rem; }
+.aside p:last-child { margin: 0; }
+
+/* Commands with a button that copies them */
+.copy-box { position: relative; }
+.copy-box .code { padding-top: 3rem; }
+.copy-button { position: absolute; top: .6rem; right: .6rem; font: 600 .8rem "Open Sans", system-ui, sans-serif; color: var(--muted); background: var(--glass); border: 0; border-radius: 99px; padding: .4em 1em; cursor: pointer; }
+.copy-button:hover { color: var(--text); }
+
+/* Which guide? */
+.guide-lists { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(1.5rem, 4vw, 3rem); margin: 1.6rem 0; align-items: start; }
+.guide-lists ul { list-style: none; margin: .8rem 0 1rem; padding: 0; border-top: 1px solid var(--rule); }
+.guide-lists li a { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem 1rem; padding: .7rem .2rem; border-bottom: 1px solid var(--rule); color: var(--muted); text-decoration: none; }
+.guide-lists li a:hover { background: var(--tone-faint); }
+.guide-lists li strong { color: var(--tone); font-weight: 600; }
+footer a { color: var(--muted); }
+
+@media (max-width: 900px) {
+  .choose, .stage, .guide-lists { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  /* The menu gets a row of its own, so no page is missing from it. */
+  html { scroll-padding-top: 110px; }
+  .bar { flex-wrap: wrap; gap: .5rem 1rem; padding-bottom: .5rem; }
+  .bar nav { order: 3; width: 100%; margin: 0; justify-content: space-between; gap: .4rem; }
+  .bar nav a { padding: .35rem 0; }
+  .stage { padding-left: 3.4rem; }
+}
+@media (max-width: 560px) {
+  .pick { grid-template-columns: 1fr; }
+  .stage { padding-left: 0; padding-top: 3.2rem; }
+  .stage::before { top: 0; }
+  .stage:not(:last-child)::after { display: none; }
 }

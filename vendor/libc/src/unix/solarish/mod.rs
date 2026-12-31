@@ -55,22 +55,9 @@ pub type lgrp_view_t = c_uint;
 pub type posix_spawnattr_t = *mut c_void;
 pub type posix_spawn_file_actions_t = *mut c_void;
 
-#[derive(Debug)]
-pub enum timezone {}
-impl Copy for timezone {}
-impl Clone for timezone {
-    fn clone(&self) -> timezone {
-        *self
-    }
-}
-
-#[derive(Debug)]
-pub enum ucred_t {}
-impl Copy for ucred_t {}
-impl Clone for ucred_t {
-    fn clone(&self) -> ucred_t {
-        *self
-    }
+extern_ty! {
+    pub type timezone;
+    pub type ucred_t;
 }
 
 s! {
@@ -239,24 +226,24 @@ s! {
         pub gl_pathc: size_t,
         pub gl_pathv: *mut *mut c_char,
         pub gl_offs: size_t,
-        __unused1: *mut c_void,
-        __unused2: c_int,
+        __unused1: Padding<*mut c_void>,
+        __unused2: Padding<c_int>,
         #[cfg(target_os = "illumos")]
-        __unused3: c_int,
+        __unused3: Padding<c_int>,
         #[cfg(target_os = "illumos")]
-        __unused4: c_int,
+        __unused4: Padding<c_int>,
         #[cfg(target_os = "illumos")]
-        __unused5: *mut c_void,
+        __unused5: Padding<*mut c_void>,
         #[cfg(target_os = "illumos")]
-        __unused6: *mut c_void,
+        __unused6: Padding<*mut c_void>,
         #[cfg(target_os = "illumos")]
-        __unused7: *mut c_void,
+        __unused7: Padding<*mut c_void>,
         #[cfg(target_os = "illumos")]
-        __unused8: *mut c_void,
+        __unused8: Padding<*mut c_void>,
         #[cfg(target_os = "illumos")]
-        __unused9: *mut c_void,
+        __unused9: Padding<*mut c_void>,
         #[cfg(target_os = "illumos")]
-        __unused10: *mut c_void,
+        __unused10: Padding<*mut c_void>,
     }
 
     pub struct addrinfo {
@@ -265,7 +252,7 @@ s! {
         pub ai_socktype: c_int,
         pub ai_protocol: c_int,
         #[cfg(target_arch = "sparc64")]
-        __sparcv9_pad: c_int,
+        __sparcv9_pad: Padding<c_int>,
         pub ai_addrlen: crate::socklen_t,
         pub ai_canonname: *mut c_char,
         pub ai_addr: *mut crate::sockaddr,
@@ -313,7 +300,7 @@ s! {
 
     pub struct sched_param {
         pub sched_priority: c_int,
-        sched_pad: [c_int; 8],
+        sched_pad: Padding<[c_int; 8]>,
     }
 
     pub struct Dl_info {
@@ -406,7 +393,7 @@ s! {
         pub mq_maxmsg: c_long,
         pub mq_msgsize: c_long,
         pub mq_curmsgs: c_long,
-        _pad: [c_int; 12],
+        _pad: Padding<[c_int; 12]>,
     }
 
     pub struct port_event {
@@ -497,9 +484,7 @@ s! {
         pub flag: *mut c_int,
         pub val: c_int,
     }
-}
 
-s_no_extra_traits! {
     pub struct sockaddr_un {
         pub sun_family: sa_family_t,
         pub sun_path: [c_char; 108],
@@ -522,20 +507,9 @@ s_no_extra_traits! {
 
     pub struct sockaddr_storage {
         pub ss_family: crate::sa_family_t,
-        __ss_pad1: [u8; 6],
+        __ss_pad1: Padding<[u8; 6]>,
         __ss_align: i64,
-        __ss_pad2: [u8; 240],
-    }
-
-    #[cfg_attr(target_pointer_width = "64", repr(align(8)))]
-    pub struct siginfo_t {
-        pub si_signo: c_int,
-        pub si_code: c_int,
-        pub si_errno: c_int,
-        #[cfg(target_pointer_width = "64")]
-        pub si_pad: c_int,
-
-        __data_pad: [c_int; SIGINFO_DATA_SIZE],
+        __ss_pad2: Padding<[u8; 240]>,
     }
 
     pub struct sockaddr_dl {
@@ -554,7 +528,24 @@ s_no_extra_traits! {
         pub sigev_value: crate::sigval,
         pub ss_sp: *mut c_void,
         pub sigev_notify_attributes: *const crate::pthread_attr_t,
-        __sigev_pad2: c_int,
+        __sigev_pad2: Padding<c_int>,
+    }
+
+    pub struct icmp6_filter {
+        __icmp6_filt: [u32; 8],
+    }
+}
+
+s_no_extra_traits! {
+    #[cfg_attr(target_pointer_width = "64", repr(align(8)))]
+    pub struct siginfo_t {
+        pub si_signo: c_int,
+        pub si_code: c_int,
+        pub si_errno: c_int,
+        #[cfg(target_pointer_width = "64")]
+        pub si_pad: c_int,
+
+        __data_pad: [c_int; SIGINFO_DATA_SIZE],
     }
 
     #[repr(align(16))]
@@ -572,100 +563,6 @@ s_no_extra_traits! {
 
 cfg_if! {
     if #[cfg(feature = "extra_traits")] {
-        impl PartialEq for sockaddr_un {
-            fn eq(&self, other: &sockaddr_un) -> bool {
-                self.sun_family == other.sun_family
-                    && self
-                        .sun_path
-                        .iter()
-                        .zip(other.sun_path.iter())
-                        .all(|(a, b)| a == b)
-            }
-        }
-        impl Eq for sockaddr_un {}
-        impl hash::Hash for sockaddr_un {
-            fn hash<H: hash::Hasher>(&self, state: &mut H) {
-                self.sun_family.hash(state);
-                self.sun_path.hash(state);
-            }
-        }
-
-        impl PartialEq for utsname {
-            fn eq(&self, other: &utsname) -> bool {
-                self.sysname
-                    .iter()
-                    .zip(other.sysname.iter())
-                    .all(|(a, b)| a == b)
-                    && self
-                        .nodename
-                        .iter()
-                        .zip(other.nodename.iter())
-                        .all(|(a, b)| a == b)
-                    && self
-                        .release
-                        .iter()
-                        .zip(other.release.iter())
-                        .all(|(a, b)| a == b)
-                    && self
-                        .version
-                        .iter()
-                        .zip(other.version.iter())
-                        .all(|(a, b)| a == b)
-                    && self
-                        .machine
-                        .iter()
-                        .zip(other.machine.iter())
-                        .all(|(a, b)| a == b)
-            }
-        }
-        impl Eq for utsname {}
-        impl hash::Hash for utsname {
-            fn hash<H: hash::Hasher>(&self, state: &mut H) {
-                self.sysname.hash(state);
-                self.nodename.hash(state);
-                self.release.hash(state);
-                self.version.hash(state);
-                self.machine.hash(state);
-            }
-        }
-
-        impl PartialEq for fd_set {
-            fn eq(&self, other: &fd_set) -> bool {
-                self.fds_bits
-                    .iter()
-                    .zip(other.fds_bits.iter())
-                    .all(|(a, b)| a == b)
-            }
-        }
-        impl Eq for fd_set {}
-        impl hash::Hash for fd_set {
-            fn hash<H: hash::Hasher>(&self, state: &mut H) {
-                self.fds_bits.hash(state);
-            }
-        }
-
-        impl PartialEq for sockaddr_storage {
-            fn eq(&self, other: &sockaddr_storage) -> bool {
-                self.ss_family == other.ss_family
-                    && self.__ss_pad1 == other.__ss_pad1
-                    && self.__ss_align == other.__ss_align
-                    && self
-                        .__ss_pad2
-                        .iter()
-                        .zip(other.__ss_pad2.iter())
-                        .all(|(a, b)| a == b)
-            }
-        }
-        impl Eq for sockaddr_storage {}
-        impl hash::Hash for sockaddr_storage {
-            fn hash<H: hash::Hasher>(&self, state: &mut H) {
-                self.ss_family.hash(state);
-                self.__ss_pad1.hash(state);
-                self.__ss_align.hash(state);
-                self.__ss_pad2.hash(state);
-            }
-        }
-
         impl siginfo_t {
             /// The siginfo_t will have differing contents based on the delivered signal.  Based on
             /// `si_signo`, this determines how many of the `c_int` pad fields contain valid data
@@ -730,54 +627,6 @@ cfg_if! {
             }
         }
 
-        impl PartialEq for sockaddr_dl {
-            fn eq(&self, other: &sockaddr_dl) -> bool {
-                self.sdl_family == other.sdl_family
-                    && self.sdl_index == other.sdl_index
-                    && self.sdl_type == other.sdl_type
-                    && self.sdl_nlen == other.sdl_nlen
-                    && self.sdl_alen == other.sdl_alen
-                    && self.sdl_slen == other.sdl_slen
-                    && self
-                        .sdl_data
-                        .iter()
-                        .zip(other.sdl_data.iter())
-                        .all(|(a, b)| a == b)
-            }
-        }
-        impl Eq for sockaddr_dl {}
-        impl hash::Hash for sockaddr_dl {
-            fn hash<H: hash::Hasher>(&self, state: &mut H) {
-                self.sdl_family.hash(state);
-                self.sdl_index.hash(state);
-                self.sdl_type.hash(state);
-                self.sdl_nlen.hash(state);
-                self.sdl_alen.hash(state);
-                self.sdl_slen.hash(state);
-                self.sdl_data.hash(state);
-            }
-        }
-
-        impl PartialEq for sigevent {
-            fn eq(&self, other: &sigevent) -> bool {
-                self.sigev_notify == other.sigev_notify
-                    && self.sigev_signo == other.sigev_signo
-                    && self.sigev_value == other.sigev_value
-                    && self.ss_sp == other.ss_sp
-                    && self.sigev_notify_attributes == other.sigev_notify_attributes
-            }
-        }
-        impl Eq for sigevent {}
-        impl hash::Hash for sigevent {
-            fn hash<H: hash::Hasher>(&self, state: &mut H) {
-                self.sigev_notify.hash(state);
-                self.sigev_signo.hash(state);
-                self.sigev_value.hash(state);
-                self.ss_sp.hash(state);
-                self.sigev_notify_attributes.hash(state);
-            }
-        }
-
         impl PartialEq for pad128_t {
             fn eq(&self, other: &pad128_t) -> bool {
                 unsafe {
@@ -823,71 +672,38 @@ cfg_if! {
     }
 }
 
-#[repr(C)]
-struct siginfo_fault {
-    addr: *mut c_void,
-    trapno: c_int,
-    pc: *mut crate::caddr_t,
-}
-impl Copy for siginfo_fault {}
-impl Clone for siginfo_fault {
-    fn clone(&self) -> Self {
-        *self
+s_no_extra_traits! {
+    struct siginfo_fault {
+        addr: *mut c_void,
+        trapno: c_int,
+        pc: *mut crate::caddr_t,
     }
-}
 
-#[repr(C)]
-struct siginfo_cldval {
-    utime: crate::clock_t,
-    status: c_int,
-    stime: crate::clock_t,
-}
-impl Copy for siginfo_cldval {}
-impl Clone for siginfo_cldval {
-    fn clone(&self) -> Self {
-        *self
+    struct siginfo_cldval {
+        utime: crate::clock_t,
+        status: c_int,
+        stime: crate::clock_t,
     }
-}
 
-#[repr(C)]
-struct siginfo_killval {
-    uid: crate::uid_t,
-    value: crate::sigval,
-    // Pad out to match the SIGCLD value size
-    _pad: *mut c_void,
-}
-impl Copy for siginfo_killval {}
-impl Clone for siginfo_killval {
-    fn clone(&self) -> Self {
-        *self
+    struct siginfo_killval {
+        uid: crate::uid_t,
+        value: crate::sigval,
+        // Pad out to match the SIGCLD value size
+        _pad: Padding<*mut c_void>,
     }
-}
 
-#[repr(C)]
-struct siginfo_sigcld {
-    pid: crate::pid_t,
-    val: siginfo_cldval,
-    ctid: crate::ctid_t,
-    zoneid: crate::zoneid_t,
-}
-impl Copy for siginfo_sigcld {}
-impl Clone for siginfo_sigcld {
-    fn clone(&self) -> Self {
-        *self
+    struct siginfo_sigcld {
+        pid: crate::pid_t,
+        val: siginfo_cldval,
+        ctid: crate::ctid_t,
+        zoneid: crate::zoneid_t,
     }
-}
 
-#[repr(C)]
-struct siginfo_kill {
-    pid: crate::pid_t,
-    val: siginfo_killval,
-    ctid: crate::ctid_t,
-    zoneid: crate::zoneid_t,
-}
-impl Copy for siginfo_kill {}
-impl Clone for siginfo_kill {
-    fn clone(&self) -> Self {
-        *self
+    struct siginfo_kill {
+        pid: crate::pid_t,
+        val: siginfo_killval,
+        ctid: crate::ctid_t,
+        zoneid: crate::zoneid_t,
     }
 }
 
@@ -1011,6 +827,8 @@ pub const NOEXPR: crate::nl_item = 57;
 pub const _DATE_FMT: crate::nl_item = 58;
 pub const MAXSTRMSG: crate::nl_item = 58;
 
+/// Constants may change across releases. See the [usage guidelines](crate#usage-guidelines)
+/// for details.
 pub const PATH_MAX: c_int = 1024;
 
 pub const SA_ONSTACK: c_int = 0x00000001;
@@ -1027,9 +845,9 @@ pub const SS_DISABLE: c_int = 2;
 pub const FIOCLEX: c_int = 0x20006601;
 pub const FIONCLEX: c_int = 0x20006602;
 pub const FIONREAD: c_int = 0x4004667f;
-pub const FIONBIO: c_int = 0x8004667e;
-pub const FIOASYNC: c_int = 0x8004667d;
-pub const FIOSETOWN: c_int = 0x8004667c;
+pub const FIONBIO: c_int = u32_cast_int(0x8004667e);
+pub const FIOASYNC: c_int = u32_cast_int(0x8004667d);
+pub const FIOSETOWN: c_int = u32_cast_int(0x8004667c);
 pub const FIOGETOWN: c_int = 0x4004667b;
 
 pub const SIGCHLD: c_int = 18;
@@ -1065,11 +883,13 @@ pub const IP_PKTINFO: c_int = 0x1a;
 pub const IP_DONTFRAG: c_int = 0x1b;
 pub const IP_SEC_OPT: c_int = 0x22;
 
+pub const ICMP6_FILTER: c_int = 0x1;
 pub const IPV6_UNICAST_HOPS: c_int = 0x5;
 pub const IPV6_MULTICAST_IF: c_int = 0x6;
 pub const IPV6_MULTICAST_HOPS: c_int = 0x7;
 pub const IPV6_MULTICAST_LOOP: c_int = 0x8;
 pub const IPV6_PKTINFO: c_int = 0xb;
+pub const IPV6_HOPLIMIT: c_int = 0xc;
 pub const IPV6_RECVPKTINFO: c_int = 0x12;
 pub const IPV6_RECVTCLASS: c_int = 0x19;
 pub const IPV6_DONTFRAG: c_int = 0x21;
@@ -1159,9 +979,6 @@ pub const F_OK: c_int = 0;
 pub const R_OK: c_int = 4;
 pub const W_OK: c_int = 2;
 pub const X_OK: c_int = 1;
-pub const STDIN_FILENO: c_int = 0;
-pub const STDOUT_FILENO: c_int = 1;
-pub const STDERR_FILENO: c_int = 2;
 pub const F_LOCK: c_int = 1;
 pub const F_TEST: c_int = 3;
 pub const F_TLOCK: c_int = 2;
@@ -1222,7 +1039,7 @@ pub const WSTOPPED: c_int = WUNTRACED;
 pub const WCONTINUED: c_int = 0x08;
 pub const WNOWAIT: c_int = 0x80;
 
-pub const AT_FDCWD: c_int = 0xffd19553;
+pub const AT_FDCWD: c_int = u32_cast_int(0xffd19553);
 pub const AT_SYMLINK_NOFOLLOW: c_int = 0x1000;
 pub const AT_SYMLINK_FOLLOW: c_int = 0x2000;
 pub const AT_REMOVEDIR: c_int = 0x1;
@@ -1425,6 +1242,8 @@ pub const EAI_SOCKTYPE: c_int = 10;
 pub const EAI_SYSTEM: c_int = 11;
 pub const EAI_OVERFLOW: c_int = 12;
 
+pub const AI_CANONNAME: c_int = 0x0010;
+
 pub const NI_NOFQDN: c_uint = 0x0001;
 pub const NI_NUMERICHOST: c_uint = 0x0002;
 pub const NI_NAMEREQD: c_uint = 0x0004;
@@ -1495,15 +1314,16 @@ pub const SIGSTKSZ: size_t = 8192;
 // https://illumos.org/man/3c/clock_gettime
 // https://github.com/illumos/illumos-gate/
 //   blob/HEAD/usr/src/lib/libc/amd64/sys/__clock_gettime.s
-// clock_gettime(3c) doesn't seem to accept anything other than CLOCK_REALTIME
-// or __CLOCK_REALTIME0
 //
 // https://github.com/illumos/illumos-gate/
 //   blob/HEAD/usr/src/uts/common/sys/time_impl.h
 // Confusing! CLOCK_HIGHRES==CLOCK_MONOTONIC==4
 // __CLOCK_REALTIME0==0 is an obsoleted version of CLOCK_REALTIME==3
+// CLOCK_PROF==CLOCK_THREAD_CPUTIME_ID==2 (distinct from CLOCK_VIRTUAL==1)
 pub const CLOCK_REALTIME: crate::clockid_t = 3;
 pub const CLOCK_MONOTONIC: crate::clockid_t = 4;
+pub const CLOCK_PROCESS_CPUTIME_ID: crate::clockid_t = 5;
+pub const CLOCK_THREAD_CPUTIME_ID: crate::clockid_t = 2;
 pub const TIMER_RELTIME: c_int = 0;
 pub const TIMER_ABSTIME: c_int = 1;
 
@@ -1724,8 +1544,8 @@ pub const IFF_NOFAILOVER: c_int = 0x0008000000; // in.mpathd test address
 pub const IFF_FAILED: c_int = 0x0010000000; // Interface has failed
 pub const IFF_STANDBY: c_int = 0x0020000000; // Interface is a hot-spare
 pub const IFF_INACTIVE: c_int = 0x0040000000; // Functioning but not used
-pub const IFF_OFFLINE: c_int = 0x0080000000; // Interface is offline
-                                             // If CoS marking is supported
+pub const IFF_OFFLINE: c_int = u32_cast_int(0x0080000000); // Interface is offline
+                                                           // If CoS marking is supported
 pub const IFF_COS_ENABLED: c_longlong = 0x0200000000;
 pub const IFF_PREFERRED: c_longlong = 0x0400000000; // Prefer as source addr.
 pub const IFF_TEMPORARY: c_longlong = 0x0800000000; // RFC3041
@@ -2010,6 +1830,10 @@ pub const PORT_SOURCE_FD: c_int = 4;
 pub const PORT_SOURCE_ALERT: c_int = 5;
 pub const PORT_SOURCE_MQ: c_int = 6;
 pub const PORT_SOURCE_FILE: c_int = 7;
+
+pub const PORT_ALERT_SET: c_int = 0x01;
+pub const PORT_ALERT_UPDATE: c_int = 0x02;
+pub const PORT_ALERT_INVALID: c_int = PORT_ALERT_SET | PORT_ALERT_UPDATE;
 
 pub const NONROOT_USR: c_short = 2;
 
@@ -2399,23 +2223,23 @@ const fn _CMSG_DATA_ALIGN(p: usize) -> usize {
 }
 
 f! {
-    pub fn CMSG_DATA(cmsg: *const cmsghdr) -> *mut c_uchar {
+    pub unsafe fn CMSG_DATA(cmsg: *const cmsghdr) -> *mut c_uchar {
         _CMSG_DATA_ALIGN(cmsg.offset(1) as usize) as *mut c_uchar
     }
 
-    pub const fn CMSG_LEN(length: c_uint) -> c_uint {
+    pub const unsafe fn CMSG_LEN(length: c_uint) -> c_uint {
         _CMSG_DATA_ALIGN(size_of::<cmsghdr>()) as c_uint + length
     }
 
-    pub fn CMSG_FIRSTHDR(mhdr: *const crate::msghdr) -> *mut cmsghdr {
+    pub unsafe fn CMSG_FIRSTHDR(mhdr: *const crate::msghdr) -> *mut cmsghdr {
         if ((*mhdr).msg_controllen as usize) < size_of::<cmsghdr>() {
-            core::ptr::null_mut::<cmsghdr>()
+            ptr::null_mut()
         } else {
-            (*mhdr).msg_control as *mut cmsghdr
+            (*mhdr).msg_control.cast::<cmsghdr>()
         }
     }
 
-    pub fn CMSG_NXTHDR(mhdr: *const crate::msghdr, cmsg: *const cmsghdr) -> *mut cmsghdr {
+    pub unsafe fn CMSG_NXTHDR(mhdr: *const crate::msghdr, cmsg: *const cmsghdr) -> *mut cmsghdr {
         if cmsg.is_null() {
             return crate::CMSG_FIRSTHDR(mhdr);
         }
@@ -2423,86 +2247,113 @@ f! {
             _CMSG_HDR_ALIGN(cmsg as usize + (*cmsg).cmsg_len as usize + size_of::<cmsghdr>());
         let max = (*mhdr).msg_control as usize + (*mhdr).msg_controllen as usize;
         if next > max {
-            core::ptr::null_mut::<cmsghdr>()
+            ptr::null_mut()
         } else {
             _CMSG_HDR_ALIGN(cmsg as usize + (*cmsg).cmsg_len as usize) as *mut cmsghdr
         }
     }
 
-    pub const fn CMSG_SPACE(length: c_uint) -> c_uint {
+    pub const unsafe fn CMSG_SPACE(length: c_uint) -> c_uint {
         _CMSG_HDR_ALIGN(size_of::<cmsghdr>() as usize + length as usize) as c_uint
     }
 
-    pub fn FD_CLR(fd: c_int, set: *mut fd_set) -> () {
-        let bits = size_of_val(&(*set).fds_bits[0]) * 8;
+    pub unsafe fn FD_CLR(fd: c_int, set: *mut fd_set) -> () {
         let fd = fd as usize;
-        (*set).fds_bits[fd / bits] &= !(1 << (fd % bits));
-        return;
-    }
-
-    pub fn FD_ISSET(fd: c_int, set: *const fd_set) -> bool {
         let bits = size_of_val(&(*set).fds_bits[0]) * 8;
-        let fd = fd as usize;
-        return ((*set).fds_bits[fd / bits] & (1 << (fd % bits))) != 0;
+        let Some(slot) = (*set).fds_bits.get_mut(fd / bits) else {
+            panic!("fd {fd} out of range: valid fds are 0..FD_SETSIZE (0..{FD_SETSIZE})");
+        };
+        *slot &= !(1 << (fd % bits));
     }
 
-    pub fn FD_SET(fd: c_int, set: *mut fd_set) -> () {
+    pub unsafe fn FD_ISSET(fd: c_int, set: *const fd_set) -> bool {
+        let fd = fd as usize;
         let bits = size_of_val(&(*set).fds_bits[0]) * 8;
+        let Some(slot) = (*set).fds_bits.get(fd / bits) else {
+            panic!("fd {fd} out of range: valid fds are 0..FD_SETSIZE (0..{FD_SETSIZE})");
+        };
+        (*slot & (1 << (fd % bits))) != 0
+    }
+
+    pub unsafe fn FD_SET(fd: c_int, set: *mut fd_set) -> () {
         let fd = fd as usize;
-        (*set).fds_bits[fd / bits] |= 1 << (fd % bits);
-        return;
+        let bits = size_of_val(&(*set).fds_bits[0]) * 8;
+        let Some(slot) = (*set).fds_bits.get_mut(fd / bits) else {
+            panic!("fd {fd} out of range: valid fds are 0..FD_SETSIZE (0..{FD_SETSIZE})");
+        };
+        *slot |= 1 << (fd % bits);
     }
 
-    pub fn FD_ZERO(set: *mut fd_set) -> () {
-        for slot in (*set).fds_bits.iter_mut() {
-            *slot = 0;
-        }
+    pub unsafe fn FD_ZERO(set: *mut fd_set) -> () {
+        (*set).fds_bits.fill(0);
     }
-}
 
-safe_f! {
-    pub fn SIGRTMAX() -> c_int {
+    pub safe fn SIGRTMAX() -> c_int {
         unsafe { crate::sysconf(_SC_SIGRT_MAX) as c_int }
     }
 
-    pub fn SIGRTMIN() -> c_int {
+    pub safe fn SIGRTMIN() -> c_int {
         unsafe { crate::sysconf(_SC_SIGRT_MIN) as c_int }
     }
 
-    pub const fn WIFEXITED(status: c_int) -> bool {
+    pub const safe fn WIFEXITED(status: c_int) -> bool {
         (status & 0xFF) == 0
     }
 
-    pub const fn WEXITSTATUS(status: c_int) -> c_int {
+    pub const safe fn WEXITSTATUS(status: c_int) -> c_int {
         (status >> 8) & 0xFF
     }
 
-    pub const fn WTERMSIG(status: c_int) -> c_int {
+    pub const safe fn WTERMSIG(status: c_int) -> c_int {
         status & 0x7F
     }
 
-    pub const fn WIFCONTINUED(status: c_int) -> bool {
+    pub const safe fn WIFCONTINUED(status: c_int) -> bool {
         (status & 0xffff) == 0xffff
     }
 
-    pub const fn WSTOPSIG(status: c_int) -> c_int {
+    pub const safe fn WSTOPSIG(status: c_int) -> c_int {
         (status & 0xff00) >> 8
     }
 
-    pub const fn WIFSIGNALED(status: c_int) -> bool {
+    pub const safe fn WIFSIGNALED(status: c_int) -> bool {
         ((status & 0xff) > 0) && (status & 0xff00 == 0)
     }
 
-    pub const fn WIFSTOPPED(status: c_int) -> bool {
+    pub const safe fn WIFSTOPPED(status: c_int) -> bool {
         ((status & 0xff) == 0x7f) && ((status & 0xff00) != 0)
     }
 
-    pub const fn WCOREDUMP(status: c_int) -> bool {
+    pub const safe fn WCOREDUMP(status: c_int) -> bool {
         (status & 0x80) != 0
     }
 
-    pub const fn MR_GET_TYPE(flags: c_uint) -> c_uint {
+    pub const safe fn MR_GET_TYPE(flags: c_uint) -> c_uint {
         flags & 0x0000ffff
+    }
+
+    pub const safe fn ICMP6_FILTER_WILLPASS(typ: u8, filt: &icmp6_filter) -> bool {
+        (filt.__icmp6_filt[(typ >> 5) as usize] & (1 << (typ & 31))) != 0
+    }
+
+    pub const safe fn ICMP6_FILTER_WILLBLOCK(typ: u8, filt: &icmp6_filter) -> bool {
+        (filt.__icmp6_filt[(typ >> 5) as usize] & (1 << (typ & 31))) == 0
+    }
+
+    pub safe fn ICMP6_FILTER_SETPASSALL(filt: &mut icmp6_filter) -> () {
+        filt.__icmp6_filt.fill(u32::MAX)
+    }
+
+    pub safe fn ICMP6_FILTER_SETBLOCKALL(filt: &mut icmp6_filter) -> () {
+        filt.__icmp6_filt.fill(0)
+    }
+
+    pub safe fn ICMP6_FILTER_SETPASS(typ: u8, filt: &mut icmp6_filter) -> () {
+        filt.__icmp6_filt[(typ >> 5) as usize] |= 1 << (typ & 31);
+    }
+
+    pub safe fn ICMP6_FILTER_SETBLOCK(typ: u8, filt: &mut icmp6_filter) -> () {
+        filt.__icmp6_filt[(typ >> 5) as usize] &= !(1 << (typ & 31));
     }
 }
 
@@ -2847,6 +2698,7 @@ extern "C" {
         events: c_int,
         user: *mut c_void,
     ) -> c_int;
+    pub fn port_alert(port: c_int, flags: c_int, events: c_int, user: *mut c_void) -> c_int;
     #[cfg_attr(
         any(target_os = "solaris", target_os = "illumos"),
         link_name = "__posix_getgrgid_r"

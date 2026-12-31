@@ -1,10 +1,9 @@
 # Reborn Product UI v4 — one strict system
 
-Plan and design contract, 2026-10-16. **Phases 0–3 released in Y2Linux 1.0 Beta 7
-(`baseline-61`), refined through Beta 7.6 (`baseline-67`, sections at the end); phase 4
-(device qualification) open.** Successor to
-[Product UI v3](REBORN-PRODUCT-UI-V3.md); applies to Reborn's own look. Skins keep
-drawing their own layouts (see *Skins*).
+The design rules of Reborn's own look, in use since Beta 7 (October 2026), with what each release added. Skins draw their
+own layouts. Later changes have pages of their own: [settings](REBORN-SETTINGS-MAP.md),
+[apps, skins and settings](REBORN-APPS-SKINS-SETTINGS-PLAN.md), [shelves](REBORN-UNIFIED-BROWSING-PLAN.md). Before it:
+[UI v3](https://github.com/SchulzCode/Y2Reborn/blob/docs-archive-2026-12/docs/ui/REBORN-PRODUCT-UI-V3.md).
 
 ## Why
 
@@ -69,7 +68,7 @@ One component per idea; screen code must not draw its own variant.
 
 | Idea | Rule |
 | --- | --- |
-| Accent | One fixed accent (`theme::color::ACCENT`, today's blue) for every control and state. The cover colour is used only by Now Playing's backdrop and the Home cover card. A skin's fixed accent still overrides. |
+| Accent | One fixed accent (`theme::color::ACCENT`, today's blue) for every control and state. The cover colour is used only by Now Playing, Lyrics (its reading side, 2026-12-31) and the Home cover card. A skin's fixed accent still overrides. |
 | Focus | Neutral glass row, bright text, same radius and inset everywhere: lists, settings, sheets, radio, playlists, search. Never colour alone. |
 | State | Accent marks state only: playing item, check, switch on, progress, the Home marker. Focus and state never share a treatment. |
 | Switches | Accent when on (no separate green). |
@@ -124,24 +123,6 @@ the Home Menu setting changes Home's item list, which skins read through the eng
 Both go into `tools/assets/build_skins.py` finishing steps (never hand-edited
 `skin.json`; Classic's hand-written json gets the layout by hand). Every shipped skin
 must load without warnings and render the new screens.
-
-## Phases
-
-0. **Spec and audit (this document).** Milestone-boundary audit row in Y2Linux
-   `docs/planning/roadmap-gap-audit.md`. Fix the preview fixture titles; keep a
-   "before" preview set.
-1. **Components and tokens** (`theme.rs`, `components.rs`): fixed accent outside
-   Now Playing, one focus row, one button, `LIVE` pill, empty-state component,
-   accent switches; then remove every screen-local variant. Most of the "rough"
-   feeling goes here.
-2. **Home and Music:** submenu, Home Menu setting with persistence and reset,
-   navigation and back stack, skins' `music` layout.
-3. **Content trims** per *Screen changes*, hold menus that replace hints.
-4. **Qualification:** host previews before/after for Reborn's look and every skin;
-   tests and strict Clippy; device walk-through with screen capture while the owner
-   presses the buttons (input cannot be injected over SSH).
-
-Each phase is reviewable and releasable on its own.
 
 ## Phase 1 as implemented (2026-10-16)
 
@@ -265,13 +246,6 @@ previews, spelling (3).
 * **Look:** a step tracker (Download · Check · Install; done steps carry a check, the current one
   the accent) replaces "STEP 1 OF 3 · DOWNLOAD", also on the restart screen; the bar is 10 px
   with a bright head where it grows. Preview `34d-update-installing` added.
-
-## Not verified
-
-Everything here is released (Beta 7 to 7.6) and checked on the host (previews, tests). On the
-device only the motion frame rate is measured (Beta 7.3: 62 fps median). Hold-menu
-discoverability without hints, the fixed accent, the Beta 7.5 status bar and the Beta 7.6
-update screens on the panel need the device walk-through in phase 4.
 
 ## Customize and Wrap Around (Beta 8.18)
 

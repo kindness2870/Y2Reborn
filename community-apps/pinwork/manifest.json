@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "pinwork",
+  "name": "Pinwork",
+  "version": "2",
+  "api": 2,
+  "role": "app",
+  "exec": "pinwork",
+  "description": "Repair music boxes: turn the rings with the wheel until the voices of the tune fit together again.",
+  "permissions": ["sound"]
+}

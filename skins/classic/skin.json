@@ -2841,7 +2841,7 @@
     "y": 338,
     "w": 472,
     "h": 20,
-    "text": "Turn to seek  ·  Select to confirm  ·  Back to cancel",
+    "text": "Turn to seek · Select to confirm · Back to cancel",
     "font": "small",
     "color": "muted",
     "align": "center"

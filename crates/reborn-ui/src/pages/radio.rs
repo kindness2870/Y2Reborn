@@ -5,7 +5,7 @@ use super::*;
 /// Internet radio: the station on air, then the owner's lists, then the
 /// community directory. Without Wi-Fi a first row leads to Wi-Fi; favorites
 /// and own lists stay usable.
-pub(super) fn radio_menu(ui: &Ui, internet: bool) -> Page {
+pub(super) fn radio_menu(ui: &Ui, m: &AppModel, internet: bool) -> Page {
     let r = &ui.radio;
     let favorites = match r.favorites.len() {
         0 => "No stations yet".to_owned(),
@@ -41,21 +41,25 @@ pub(super) fn radio_menu(ui: &Ui, internet: bool) -> Page {
         rows.push(row(
             "Connect to Wi-Fi",
             "radio_wifi",
-            "Radio needs the internet",
+            "Connect to Wi-Fi for internet radio",
         ));
     }
     rows.extend([
         row("Favorites", "radio_favorites", favorites),
-        row("Popular", "radio_popular", "Most listened worldwide"),
-        row(
-            "Countries",
-            "radio_countries",
-            "Stations from every country",
-        ),
+        row("Popular", "radio_popular", "Most popular worldwide"),
+        row("Countries", "radio_countries", "Browse stations by country"),
         row("Genres", "radio_genres", "Jazz, rock, news and more"),
         row("Search", "radio_search", "Find a station by name"),
         row("My Stations", "radio_own", "Your .m3u and .pls lists"),
     ]);
+    // Hidden with its row's menu (`context_rows`); this is the way back.
+    if !m.settings.fm_radio {
+        rows.push(row(
+            "Show FM Radio",
+            "fm_radio",
+            "The player's own FM tuner",
+        ));
+    }
     Page::rows(rows)
 }
 
@@ -122,16 +126,16 @@ fn fm_stations(ui: &Ui) -> Page {
         crate::FmView::NeedsFirmware => {
             return Page::hero(
                 "FM Needs the Tuner Firmware",
-                "Copy system.img from the Innioasis Y2 firmware package into a folder named \
-                 Firmware on Internal Storage or the SD card. The player takes the tuner's \
-                 two small files from it.",
+                "Copy system.img from the Innioasis Y2 firmware package to a Firmware folder \
+                     on Internal Storage or the SD card. The player will extract the two files \
+                     needed for FM.",
             )
             .with_rows(radio_back())
         }
         crate::FmView::Scanning { progress } => {
             return Page::hero(
                 format!("Searching for Stations… {progress}%"),
-                "Wired headphones are the antenna: keep them plugged in.",
+                "Keep wired headphones connected. The cable acts as the antenna.",
             )
             .with_rows(vec![row("Stop", "radio_fm_cancel", "")])
         }
@@ -146,10 +150,10 @@ fn fm_stations(ui: &Ui) -> Page {
                 "No FM Stations Yet"
             },
             if searched {
-                "Plug in wired headphones – their cable is the antenna – stretch the cable \
-                 out, then search again."
+                "Plug in wired headphones, stretch out the cable and search again. The cable \
+                     acts as the antenna."
             } else {
-                "Plug in wired headphones – their cable is the antenna – then search."
+                "Plug in wired headphones before searching. The cable acts as the antenna."
             },
         )
         .with_rows(if searched {
@@ -181,7 +185,7 @@ pub(super) fn radio_stations(ui: &Ui) -> Page {
         return fm_stations(ui);
     }
     if r.loading {
-        return Page::hero("Loading Stations…", "Asking the station directory.")
+        return Page::hero("Loading Stations…", "Checking the station directory…")
             .with_rows(radio_back());
     }
     if let Some(error) = &r.error {
@@ -195,12 +199,11 @@ pub(super) fn radio_stations(ui: &Ui) -> Page {
         return match r.last_request {
             Some(reborn_core::RadioRequest::Favorites) => Page::hero(
                 "No Favorites Yet",
-                "Hold Select on a station, or on Now Playing, and choose Add to Favorites.",
+                "Hold Select on a station or on Now Playing, then choose Add to Favorites.",
             ),
             Some(reborn_core::RadioRequest::Own) => Page::hero(
-                "No Stations of Your Own",
-                "Copy .m3u or .pls station lists into a folder named Radio on Internal \
-                 Storage or the SD card.",
+                "No custom stations",
+                "Copy .m3u or .pls files to a Radio folder on Internal Storage or the SD card.",
             ),
             _ => Page::hero("No Stations Found", "Try another name, country or genre."),
         }
@@ -228,10 +231,10 @@ pub(super) fn radio_stations(ui: &Ui) -> Page {
 pub(super) fn radio_categories(ui: &Ui) -> Page {
     let r = &ui.radio;
     if r.loading {
-        return Page::hero("Loading…", "Asking the station directory.").with_rows(radio_back());
+        return Page::hero("Loading…", "Checking the station directory…").with_rows(radio_back());
     }
     if r.categories.is_empty() && r.error.is_none() {
-        return Page::hero("Nothing Here", "The directory sent an empty list.")
+        return Page::hero("Nothing Here", "The directory returned no stations.")
             .with_rows(radio_back());
     }
     if let Some(error) = &r.error {

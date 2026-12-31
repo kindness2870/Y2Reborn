@@ -23,7 +23,7 @@ const GATE_SINCE = '2026-12-02T00:00:00Z';
 // folders, previews and SVG art (a skin is welcome as a folder; its engine changes still count).
 const NOT_COUNTED = [
   /^tests\/platform_goldens\//, /^tests\/fixtures\//, /(^|\/)vendor\//, /(^|\/)[^/]*\.lock$/, /\.md$/i,
-  /^skins\//, /^docs\/ui\/previews\//, /\.svg$/i,
+  /^(community-)?skins\//, /^docs\/ui\/previews\//, /\.svg$/i,
 ];
 
 /** The issues a pull request's title and description point at, as "Repo#N" keys. */

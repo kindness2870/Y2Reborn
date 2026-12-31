@@ -1,6 +1,6 @@
 //! Selecting on the radio, settings, Bluetooth and Wi-Fi screens, and playing what is chosen.
 use crate::*;
-use reborn_core::platform::NetworkSecurity;
+use reborn_core::{platform::NetworkSecurity, BrowsingSwitch};
 
 /// A network the user typed a password for: its keyboard reopens with it after a wrong password.
 pub(crate) struct TypedJoin {
@@ -156,8 +156,10 @@ impl Ui {
             }
             "radio_fm_cancel" => Effect::Radio(RadioRequest::FmCancel),
             "radio_fm_hide" => {
-                Self::back(m);
-                self.flash("FM Radio is hidden. Settings › Customize › Browsing brings it back.");
+                if m.screen == Screen::RadioStations {
+                    Self::back(m);
+                }
+                self.flash("FM hidden. Choose Show FM Radio at the bottom of Radio to restore it.");
                 Effect::Radio(RadioRequest::FmShow(false))
             }
             "radio_favorites" => list(m, self, "Favorites", RadioRequest::Favorites),
@@ -288,6 +290,8 @@ impl Ui {
                         return Some(Effect::None);
                     }
                 }
+                self.gallery_lead
+                    .get_or_insert_with(|| m.settings.theme.clone());
                 Effect::SetTheme(id.to_owned())
             }
             k if k.starts_with("timeout_set:") => {
@@ -326,7 +330,11 @@ impl Ui {
                 Effect::None
             }
             "repeat" => Effect::SetRepeat(next_repeat(m.settings.repeat)),
+            "learn" | "outside_music" | "outside_on" | "keep_playing" | "lastfm_import" => {
+                crate::for_you::setting(m, key)?
+            }
             "gapless" => Effect::SetGapless(!m.settings.gapless_enabled),
+            "find_lyrics" => Effect::SetFindLyrics(!m.settings.find_lyrics),
             "scrobble_log" => Effect::SetScrobbleLog(!m.settings.scrobble_log),
             "sd_disk" => Effect::Platform(PlatformTask::SdDisk(!m.platform.snapshot.sd_disk?)),
             "update_notifications" => Effect::SetUpdateNotices(!m.settings.update_notifications),
@@ -347,6 +355,19 @@ impl Ui {
             "wrap_around" => Effect::SetWrapAround(m.settings.wrap_around.next()),
             "home_audiobooks" => Effect::SetAudiobooksOnHome(!m.settings.audiobooks_on_home),
             "audiobook_series" => Effect::SetAudiobookSeries(!m.settings.audiobook_series),
+            "genres_by_size" => {
+                Effect::SetBrowsing(BrowsingSwitch::GenresBySize, !m.settings.genres_by_size)
+            }
+            "sort_articles" => {
+                Effect::SetBrowsing(BrowsingSwitch::SortArticles, !m.settings.sort_articles)
+            }
+            "play_rows" => {
+                Effect::SetBrowsing(BrowsingSwitch::HidePlayRows, !m.settings.hide_play_rows)
+            }
+            "unread_files" => {
+                Self::go(m, Screen::SettingsLibrary, list_actions::UNREAD);
+                Effect::None
+            }
             "smooth_scrolling" => Effect::SetSmoothScrolling(!m.settings.smooth_scrolling),
             k if k.starts_with("btn_") => self.button_select(m, k)?,
             "haptics" => Effect::SetHaptics(m.settings.haptics.next()),
@@ -432,16 +453,16 @@ impl Ui {
             self.flash(crate::views_videos::unplayable_message(track));
             return Effect::None;
         }
-        // A film plays with the Videos list as its collection: Next and
-        // Previous go to the film below and above, not to a song (#128).
-        let effect = if m.screen == Screen::Videos {
-            Effect::PlayCollection {
-                selected: index,
-                members: self.filtered_indices(m, tracks),
-                shuffle: ShuffleMode::Off,
-                source: source_label(m),
-                origin: page_origin(m),
+        let effect = if track.is_video() && self.current_index(m, tracks) == Some(index) {
+            // The film playing goes on where it is; started again it would begin at 0:00.
+            match m.playback {
+                reborn_core::PlaybackState::Playing | reborn_core::PlaybackState::Buffering => {
+                    Effect::None
+                }
+                _ => Effect::TogglePlayback,
             }
+        } else if track.is_video() {
+            self.play_film(m, tracks, index)
         } else {
             self.play_effect(m, tracks, index)
         };
@@ -468,7 +489,7 @@ impl Ui {
         }
         if m.screen == Screen::Artist {
             // The artist's songs album by album as the page lists them
-            // (Customize > Browsing > Artist's Albums), each album in its own
+            // (Home & Lists > Sorting > Artist's Albums), each album in its own
             // order. Library order put the albums A to Z and a guest's
             // "feat." song after all the others.
             let mut c = self.catalog.borrow_mut();
@@ -495,13 +516,6 @@ impl Ui {
                 )
             });
             return songs;
-        }
-        if m.screen == Screen::Videos {
-            // Next and Previous go to the films that play.
-            return crate::views_videos::films(tracks)
-                .into_iter()
-                .filter(|&i| tracks[i].video_playable())
-                .collect();
         }
         tracks
             .iter()

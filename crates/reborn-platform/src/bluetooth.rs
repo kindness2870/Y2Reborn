@@ -56,6 +56,10 @@ pub struct Device {
 pub struct Status {
     pub available: bool,
     pub powered: bool,
+    /// The owner's switch as the daemon holds it (off too while the player powered an unused
+    /// radio down).
+    #[serde(default)]
+    pub wanted: bool,
     pub discovering: bool,
     pub bluealsa: bool,
     pub pcms: Vec<BluetoothPcm>,
@@ -79,6 +83,12 @@ pub struct Status {
 }
 
 impl Status {
+    /// Bluetooth as the switch shows it: on also while a wanted radio is still powering up,
+    /// as after a screen wake; off once the daemon gave it up.
+    pub fn switched_on(&self) -> bool {
+        self.powered || (self.available && self.wanted && self.service != "failed")
+    }
+
     pub fn playback_pcm(&self, address: &str) -> Result<BluetoothPcm, String> {
         let device = self
             .devices
@@ -620,6 +630,7 @@ fn status_from(state: &radiod::Bluetooth) -> Status {
     Status {
         available: state.available,
         powered: state.powered,
+        wanted: state.wanted,
         discovering: state.discovering,
         bluealsa: state.bluealsa,
         pcms: state.pcms.iter().map(pcm_from).collect(),

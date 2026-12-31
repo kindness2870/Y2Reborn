@@ -2,7 +2,11 @@
 use crate::*;
 mod render;
 mod track_art;
+mod watch;
 use std::ops::ControlFlow;
+
+/// After a start the platform tells of a cable that was plugged in all along within this.
+const CABLE_SETTLES: Duration = Duration::from_secs(10);
 
 fn chapter_reader(headless: bool) -> Option<books::ChapterReader> {
     if headless {
@@ -24,9 +28,9 @@ pub(crate) fn scan_toast(songs: u64, rescanned: u64, asked: bool) -> Option<Stri
         return None;
     }
     Some(match songs {
-        0 => "Scan finished. No music found.".to_owned(),
-        1 => "Scan finished. 1 song in your library.".to_owned(),
-        n => format!("Scan finished. {n} songs in your library."),
+        0 => "Scan complete. No music found.".to_owned(),
+        1 => "Scan complete. 1 song in your library.".to_owned(),
+        n => format!("Scan complete. {n} songs in your library."),
     })
 }
 
@@ -270,12 +274,14 @@ pub(crate) fn run() -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
     let background = background::Gate::new(&model.settings.music_directory, &model.sources);
+    let booting = headless || reborn_platform::contract::boot_screen_is_up();
     let mut rt = Runtime {
         queued_platform: None,
         update_idle_since: None,
         zone_lookup_again: false,
         chapter_reader: chapter_reader(headless),
         chapters_asked: HashSet::new(),
+        films_written: 0,
         shelf_written: Default::default(),
         paused_at: None,
         scan_asked: false,
@@ -296,10 +302,20 @@ pub(crate) fn run() -> Result<(), String> {
             Some(client::Client::spawn().map_err(|e| e.to_string())?)
         },
         platform_refresh_pending: false,
+        apps_reply: Some(crate::runtime::list_apps()),
+        skin_store: Default::default(),
+        app_store: Default::default(),
+        skin_on_trial: false,
         platform_observed: false,
         announced_setup: false,
         asked_reports: false,
-        boot_fade: reborn_ui::BOOT_FADE_FRAMES,
+        // After an app (or a restart) no boot screen is up whose place the first frame takes.
+        boot_fade: if booting {
+            reborn_ui::BOOT_FADE_FRAMES
+        } else {
+            0
+        },
+        cable_known_until: (!booting).then(|| Instant::now() + CABLE_SETTLES),
         thumbs: if headless {
             None
         } else {
@@ -317,10 +333,11 @@ pub(crate) fn run() -> Result<(), String> {
         graphics,
         graphics_recovery: graphics_recovery::Recovery::default(),
         woke_at: None,
+        last_action: String::new(),
         power: power::status(),
         kernel_events: Arc::new(Mutex::new(Vec::new())),
         background,
-        lyrics: Default::default(),
+        lyrics: lyrics::Controller::new(root.join(lyrics::FOLDER)),
         art: false,
         art_square: Vec::new(),
         history_seen: None,
@@ -354,6 +371,7 @@ pub(crate) fn run() -> Result<(), String> {
         resume_art: None,
         art_owner: None,
         art_held: None,
+        listener: for_you::Listener::new(&root, headless),
         playlist_worker: playlists::Worker::spawn(Some(root.join("cache/playlists.json"))),
         headless,
         last_activity: Instant::now(),
@@ -382,10 +400,13 @@ pub(crate) fn run() -> Result<(), String> {
         wifi_idle_off: false,
         wifi_idle_failed: false,
         bt_idle_off: false,
+        bt_restoring: None,
         awake_published: None,
     };
     rt.model.library.shelf = books::load_shelf(&root.join("state/books.json"));
     rt.shelf_written = rt.model.library.shelf.clone();
+    rt.load_unread();
+    rt.model.library.films = video::load_films(&root.join("state"));
     rt.ui.radio.favorites = rt
         .radio_favorites
         .iter()
@@ -393,20 +414,11 @@ pub(crate) fn run() -> Result<(), String> {
         .collect();
     rt.lastfm_view();
     if !rt.model.settings.theme.is_empty() {
-        let id = rt.model.settings.theme.clone();
         // A skin on a missing SD card or a refused skin falls back to Reborn's
         // own look for this session; the choice stays for the next start.
-        if let Err(e) = rt.apply_theme(&id, false) {
-            rt.log.emit(
-                Level::Warn,
-                "ui",
-                "skin_unavailable",
-                &e,
-                None,
-                json!({"skin":id}),
-            );
-        }
+        rt.start_saved_skin();
     }
+    rt.after_app();
     startup_phase(&log, process_started, "runtime_ready");
     let last_snapshot = Arc::new(Mutex::new(json!({"starting":true})));
     let watcher = last_snapshot.clone();
@@ -546,6 +558,8 @@ pub(crate) fn run() -> Result<(), String> {
         usb_refresh,
         observation_pending,
         xrun_bundle,
+        dropouts: watch::Dropouts::default(),
+        frames: watch::Frames::default(),
         shutdown_intent,
         power_poll,
         player_publish,
@@ -666,14 +680,13 @@ impl Watchdog {
                     }
                     let failed = wl.failed();
                     if failed && !last_failed {
-                        let health = wl.health();
                         wl.emit(
                             Level::Error,
                             "diagnostics",
                             "worker_or_subsystem_failed",
                             "Health transitioned to failed",
                             None,
-                            json!({"health":health}),
+                            json!({"unwell":wl.unwell()}),
                         );
                         if let Ok(s) = watcher.try_lock() {
                             let _ = wl.diagnostic(&diagnostic_root, s.clone(), true);
@@ -724,6 +737,7 @@ fn shut_down(
             thread::sleep(Duration::from_millis(34).saturating_sub(started.elapsed()));
         }
     }
+    rt.listening_stop();
     rt.model.invalidate();
     let mut shutdown_ready = true;
     if let Err(e) = rt.playback.shutdown(rt.model.generation) {
@@ -740,6 +754,7 @@ fn shut_down(
     rt.model.playback = PlaybackState::Paused;
     rt.pending_reconfiguration = None;
     rt.checkpoint();
+    rt.skin_lasted();
     shutdown_ready &= !rt.dirty.persistence;
     rt.scanner.stop();
     if let Err(error) = rt.db.shutdown(Duration::from_secs(2)) {
@@ -835,6 +850,8 @@ pub(crate) struct MainLoop {
     usb_refresh: storage::TransferRefresh,
     observation_pending: Option<background::Request>,
     xrun_bundle: f64,
+    dropouts: watch::Dropouts,
+    frames: watch::Frames,
     shutdown_intent: Option<reborn_core::platform::ShutdownIntent>,
     power_poll: Instant,
     player_publish: Instant,
@@ -935,7 +952,9 @@ impl MainLoop {
                     (Some(mut rgba), Some(renderer)) => {
                         // Shaped for the look now: a reply asked for before a skin
                         // switch gets the new shape (Y2Reborn #100).
-                        if rt.ui.round_covers() {
+                        if rt.ui.is_icon(reply.thumb) {
+                            reborn_ui::art::round_icon(&mut rgba, reborn_graphics::THUMB_SIZE);
+                        } else if rt.ui.round_covers() {
                             reborn_ui::art::round_corners(&mut rgba, reborn_graphics::THUMB_SIZE);
                         }
                         if renderer.upload_thumb(reply.thumb, &rgba).is_ok() {
@@ -945,6 +964,7 @@ impl MainLoop {
                     }
                     (None, _) => {
                         worker.record_failure(reply.thumb);
+                        self.log.add("artwork_missing", 1.);
                         // A skin's `no_cover` picture stands in from now on (Y2Reborn #289).
                         rt.ui.mark_cover_missing(reply.thumb);
                         rt.dirty.mark_render();
@@ -989,7 +1009,7 @@ impl MainLoop {
                     if file.exists() {
                         jobs.push(artwork::Job {
                             thumb: key,
-                            art: artwork::Art::Logo(file),
+                            art: artwork::Art::Logo { file, icon: false },
                             cache: cache.clone(),
                         });
                     } else if rt.ui.radio.online {
@@ -998,6 +1018,12 @@ impl MainLoop {
                         }
                     }
                 }
+                let icons = rt.ui.take_wanted_icons().into_iter();
+                jobs.extend(icons.map(|(thumb, file)| artwork::Job {
+                    thumb,
+                    art: artwork::Art::Logo { file, icon: true },
+                    cache: cache.clone(),
+                }));
                 if !jobs.is_empty() {
                     worker.want(jobs);
                 }
@@ -1017,7 +1043,7 @@ impl MainLoop {
                                 rt.radio_art_pending = Some(key);
                                 worker.want_cover(artwork::Job {
                                     thumb: key,
-                                    art: artwork::Art::Logo(file),
+                                    art: artwork::Art::Logo { file, icon: false },
                                     cache: cache.clone(),
                                 });
                             }
@@ -1123,6 +1149,12 @@ impl MainLoop {
     /// The platform snapshot and tasks, and the live update download and report records.
     fn platform(&mut self, rt: &mut Runtime) {
         rt.poll_platform();
+        rt.poll_apps();
+        rt.poll_app_store();
+        rt.poll_store();
+        if rt.skin_on_trial && self.process_started.elapsed() > skin_guard::LASTED {
+            rt.skin_lasted();
+        }
         if rt.platform_observed && !self.initial_platform_ready {
             self.initial_platform_ready = true;
             self.log.emit(
@@ -1191,7 +1223,9 @@ impl MainLoop {
         // platform's live record meanwhile, like the update download.
         if matches!(
             rt.model.platform.busy,
-            Some(reborn_core::PlatformTask::ReportSend | reborn_core::PlatformTask::ReportSave(_))
+            Some(
+                reborn_core::PlatformTask::ReportSend(_) | reborn_core::PlatformTask::ReportSave(_)
+            )
         ) && !rt.model.screen_off
             && self.download_poll.elapsed() >= Duration::from_millis(200)
         {
@@ -1235,6 +1269,9 @@ impl MainLoop {
         rt.wifi_idle_tick();
         rt.bluetooth_idle_tick();
         self.log.heartbeat("ui", 10);
+        if rt.cable_known_until.is_some_and(|at| Instant::now() < at) {
+            rt.ui.know_usb(rt.model.platform.snapshot.usb);
+        }
         if rt.ui.observe(&rt.model) | rt.ui.expire_notice() | rt.ui.animating() {
             rt.dirty.mark_render();
         }
@@ -1351,6 +1388,9 @@ impl MainLoop {
                         rt.last_activity = Instant::now();
                     }
                     let effect = rt.ui.model_action(&mut rt.model, action);
+                    if effect != Effect::None {
+                        rt.last_action = runtime::queue::effect_name(&effect);
+                    }
                     if let Err(e) = rt.effect(effect) {
                         rt.fail("ui", e)
                     }
@@ -1461,7 +1501,7 @@ impl MainLoop {
                         if generation == rt.model.generation && ms != rt.model.position_ms {
                             rt.dirty.mark_persistence();
                             if ms / 1000 != rt.model.position_ms / 1000
-                                && rt.model.screen == Screen::NowPlaying
+                                && matches!(rt.model.screen, Screen::NowPlaying | Screen::Lyrics)
                                 && !rt.model.screen_off
                             {
                                 rt.dirty.mark_render();
@@ -1547,6 +1587,7 @@ impl MainLoop {
                             unreadable: stats.unreadable,
                             unplayable: stats.unplayable.clone(),
                         }));
+                    rt.settle_unread(Some(&stats.unread_files));
                     // Files that could not be read are counted on Settings →
                     // Library, not announced after every start.
                     let songs = stats.discovered.saturating_sub(stats.unreadable);
@@ -1604,6 +1645,11 @@ impl MainLoop {
                             }
                         }
                         rt.model.library.tracks = t;
+                        if rt.listener.library == 0 {
+                            rt.listening_seed();
+                        }
+                        rt.listener.library += 1;
+                        rt.settle_unread(None);
                         // A restored queue names its songs: their details now.
                         rt.model.rehydrate_queue();
                         // Playlists are read again with the library (files
@@ -1667,6 +1713,7 @@ impl MainLoop {
         rt.scrobble_tick();
         rt.note_history();
         rt.lastfm_tick();
+        rt.for_you_tick();
     }
 
     /// Bluetooth events, a lost peer, the Bluetooth volume and the automatic output.
@@ -1674,8 +1721,9 @@ impl MainLoop {
         let mut bt_lost: Option<String> = None;
         let mut snapshots = 0u32;
         if let Some(service) = &rt.bluetooth {
-            while let Ok(s) = service.events.try_recv() {
+            while let Ok(mut s) = service.events.try_recv() {
                 snapshots += 1;
+                hold_wanted(&mut rt.bt_restoring, &mut s, Instant::now());
                 // Each snapshot, not only the last of a pass: a drop and the reconnect
                 // that follows it must start the peer's connection over.
                 self.auto_output.observe(&s);
@@ -1886,7 +1934,7 @@ impl MainLoop {
                                     .map_err(|_| "Wi-Fi busy".into())
                             }),
                         (Radio::Bluetooth, RadioAction::On | RadioAction::Off) => {
-                            rt.bluetooth_off_by_user = matches!(action, RadioAction::Off);
+                            rt.bluetooth_owner_switch(matches!(action, RadioAction::On));
                             if rt.bluetooth_off_by_user {
                                 rt.lost_peer = None;
                             }
@@ -1969,6 +2017,10 @@ impl MainLoop {
                                 "notice":rt.ui.notice,
                                 "installed":rt.ui.themes.iter().map(|t| json!({"id":t.id,"name":t.name,"author":t.author,"version":t.version,"dir":t.dir,"problem":t.problem})).collect::<Vec<_>>()})
                         })
+                }
+                Command::Store { request } => {
+                    let done = request.map_or(Ok(()), |request| rt.store_request(request));
+                    done.map(|()| rt.store_state())
                 }
                 Command::InputMonitor { seconds } => {
                     if self.monitor.is_some() {
@@ -2250,6 +2302,7 @@ impl MainLoop {
                 (self.snapshot_taken, self.snapshot_quiet) = (Instant::now(), quiet);
             }
             let xruns = self.log.metric("audio_xruns");
+            self.dropouts.look(rt, &self.log, xruns);
             if xruns - self.xrun_bundle >= 3. {
                 self.xrun_bundle = xruns;
                 let _ = self
@@ -2290,6 +2343,7 @@ impl MainLoop {
                 rt.model.screen_off,
                 rt.dirty.render,
                 rt.ui.gliding(),
+                rt.ui.animating(),
                 matches!(
                     rt.model.playback,
                     PlaybackState::Playing | PlaybackState::Buffering

@@ -85,6 +85,11 @@ fn write_milestone(directory: &Path, name: &str) {
     }
 }
 
+/// Whether the boot screen still holds the display for Reborn's first frame.
+pub fn boot_screen_is_up() -> bool {
+    Path::new("/run/reborn-splash/control.sock").exists()
+}
+
 /// Bounded early-splash evidence from this boot, if the splash recorded any.
 pub fn splash_evidence() -> Option<Vec<u8>> {
     fs::read("/run/reborn-splash/events.jsonl")

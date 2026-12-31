@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
 mod accent;
+mod app_drawer;
+mod apps_page;
 pub mod art;
 mod boot;
 mod buttons_page;
@@ -17,6 +19,12 @@ mod flow;
 mod folders;
 mod fontdata;
 mod glyph_cache;
+mod skin_store;
+pub use skin_store::SHIPPED as SHIPPED_PICTURE;
+mod views_apps;
+mod views_places;
+mod views_store;
+pub use app_drawer::LAUNCH;
 pub use glyph_cache::{
     available as cjk_font_available, set_budget as set_glyph_budget, GLYPHS_PER_FRAME,
 };
@@ -26,6 +34,7 @@ pub mod lyrics;
 mod maskdata;
 mod motion;
 pub mod pages;
+mod place_details;
 mod play_options;
 pub mod playlist_index;
 mod playlists_ui;
@@ -36,6 +45,8 @@ pub use playlists_ui::{is_favorites as playlists_is_favorites, PlaylistsView};
 mod actions;
 mod context_menus;
 mod drawing;
+pub mod for_you;
+mod list_actions;
 mod navigation;
 mod rows;
 mod screens;
@@ -44,6 +55,7 @@ mod search;
 mod search_flow;
 mod selects;
 mod settings_help;
+mod shelves;
 pub mod skin;
 mod storage_use;
 mod text;
@@ -117,7 +129,7 @@ type GenreTotals = Option<(
     HashMap<(String, String), AlbumTotal>,
 )>;
 /// Library stamp and whether it holds a book and a film on the player.
-type ShelvesCache = Option<((usize, usize), (bool, bool))>;
+type ShelvesCache = Option<((usize, usize), reborn_core::home::Shelves)>;
 /// Library stamp, the playing song's id and source, and its library index.
 type PlayingIndex = Option<((usize, usize), i64, String, Option<usize>)>;
 
@@ -160,6 +172,8 @@ pub struct Item {
     pub kind: RowKind,
     /// Index of the library track whose cover represents this row.
     pub art: Option<usize>,
+    /// How far a book, an episode or a film was heard or seen, in thousandths.
+    pub progress: Option<u16>,
 }
 
 impl Item {
@@ -171,6 +185,7 @@ impl Item {
             enabled: true,
             kind: RowKind::Plain,
             art: None,
+            progress: None,
         }
     }
 
@@ -322,7 +337,7 @@ pub struct BluetoothView {
     /// SBC quality is useful even when SBC is the peer's only usable codec.
     pub sbc_quality_available: bool,
     pub problem: Option<String>,
-    /// The name other devices list the player by; none hides System > About > Name (#217).
+    /// The name other devices list the player by; none hides its rows (#217).
     pub name: Option<String>,
 }
 
@@ -331,6 +346,8 @@ pub struct BluetoothView {
 pub struct LastFmView {
     /// This build carries the app's Last.fm key.
     pub available: bool,
+    /// Last.fm answers questions of this key: suggestions and the import can work.
+    pub reads: bool,
     /// The account plays go to.
     pub user: Option<String>,
     /// Plays waiting to be sent.
@@ -343,7 +360,7 @@ pub struct LastFmView {
 }
 
 /// FM radio as the Radio screens show it. Hidden without a tuner and when the listener switched it
-/// off (Settings → Customize → Browsing → FM Radio).
+/// off (hold Select on it in Radio).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FmView {
     #[default]
@@ -365,7 +382,7 @@ pub const SHARE: &str = "share";
 /// The filter of `Screen::SettingsDisplay` that is the Battery Saver picker.
 pub const BATTERY_SAVER: &str = "battery_saver";
 
-/// Settings → Library → Wi-Fi Share as the player knows it: empty while it is not running.
+/// Settings → Music & Storage → Wi-Fi Share as the player knows it: empty while it is not running.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ShareView {
     /// What a browser opens (`http://192.168.1.23`), and the code it asks for.
@@ -560,12 +577,13 @@ pub struct Ui {
     pub(crate) more_about: Option<String>,
     /// Customize > Buttons: the draft, the trial after Save, a refused save's reason.
     buttons: buttons_page::ButtonsUi,
-    /// The Audiobooks rows, kept until the library, a book's progress, the chapters known or the
+    /// The file the question "Delete this file?" is about.
+    pub(crate) delete_target: Option<std::path::PathBuf>,
+    /// The rows of a page of Audiobooks, Podcasts or Videos, kept until the library, a book's progress, the chapters known or the
     /// playing book change (Y2Reborn #27: rebuilt several times a frame they made the list crawl).
-    book_rows: RefCell<Option<views_books::BookRowsCache>>,
-    /// The Videos rows, kept until the library changes: made with every film sorted by title,
-    /// they were made again for each count and window, three times a frame while the list glides.
-    video_rows: RefCell<Option<views_videos::RowsCache>>,
+    shelf_rows: RefCell<Option<shelves::RowsCache>>,
+    /// The open book page's chapters.
+    book_page: RefCell<views_books::PageCache>,
     /// The playing film's picture and subtitle, as the app last uploaded them.
     pub video: views_videos::VideoPicture,
     /// A film's title and time line show until this moment (a button was pressed).
@@ -581,7 +599,19 @@ pub struct Ui {
     wanted: RefCell<Vec<(u64, usize)>>,
     /// Station logos the last frame wanted: thumbnail key and logo address.
     wanted_logos: RefCell<Vec<(u64, String)>>,
+    icons: RefCell<std::collections::HashSet<u64>>,
+    wanted_icons: RefCell<Vec<(u64, std::path::PathBuf)>>,
+    /// The app that is opening (`app_drawer`).
+    launch: Option<app_drawer::Launch>,
+    /// The skin in use when Skins was opened (`pages::theme`).
+    gallery_lead: Option<String>,
+    /// The small picture of each skin that came with Reborn; the large one lies beside it.
+    pub skin_pictures: std::collections::BTreeMap<String, std::path::PathBuf>,
+    /// The app being moved in the drawer.
+    app_moving: Option<reorder::Carry>,
     counts: RefCell<CountsCache>,
+    /// How many album artists there are, where they differ from the artists.
+    pub(crate) album_artists: std::cell::Cell<Option<usize>>,
     /// Whether the library holds a book and a film, looked for once per library: Home asks on
     /// every frame while the playing wave moves, and finding out reads every song of a library
     /// with neither.
@@ -693,6 +723,9 @@ pub struct Ui {
     pub skin: Option<std::rc::Rc<skin::Skin>>,
     /// Installed skins, as last scanned for the picker.
     pub themes: Vec<skin::SkinInfo>,
+    /// The skin store's list and the skins on the player (docs/SKIN-STORE.md).
+    pub store: reborn_core::skin_store::SkinStore,
+    pub app_store: reborn_core::apps::AppStore,
     /// Headphone profile files, as last scanned for the profile list.
     pub eq_profiles: Vec<reborn_core::eq::ProfileFile>,
 }
@@ -793,6 +826,9 @@ fn route(key: &str) -> Option<Screen> {
     })
 }
 
+/// Shared by the check before download and the install error.
+pub const UPDATE_CHARGE_HINT: &str = "Connect a charger or charge to at least 50%";
+
 /// The platform installs with the charger connected or at least half a
 /// battery (`update.battery_gate`); asked before the download, not after it.
 pub(crate) fn update_charge_ok(m: &AppModel) -> bool {
@@ -837,6 +873,7 @@ fn confirm_action(name: &str) -> Option<ConfirmAction> {
         "forget_wifi" => ConfirmAction::ForgetAllWifi,
         "forget_bluetooth" => ConfirmAction::ForgetAllBluetooth,
         "clear_cache" => ConfirmAction::ClearCache,
+        "clear_history" => ConfirmAction::ClearHistory,
         "update_apply" | "update_cancel" | "update_rollback" | "storage_benchmark"
         | "library_benchmark" | "internal_setup" | "sd_repair" => {
             ConfirmAction::Platform(platform_task(name))
@@ -862,17 +899,17 @@ fn confirm_label(action: ConfirmAction) -> &'static str {
         ConfirmAction::ForgetAllWifi => "Forget All",
         ConfirmAction::ForgetAllBluetooth => "Remove All",
         ConfirmAction::ResetSettings => "Reset",
-        ConfirmAction::ClearCache => "Clear",
-        ConfirmAction::DeletePlaylist => "Delete",
+        ConfirmAction::ClearCache | ConfirmAction::ClearHistory => "Clear",
+        ConfirmAction::DeletePlaylist | ConfirmAction::DeleteFile => "Delete",
         ConfirmAction::ClearPlaylist => "Clear",
         ConfirmAction::PowerOff => "Power Off",
         ConfirmAction::Reboot => "Restart",
         ConfirmAction::Platform(PlatformTask::UpdateApply) => "Restart and Install",
         ConfirmAction::Platform(PlatformTask::UpdateCancel) => "Cancel Update",
         ConfirmAction::Platform(PlatformTask::UpdateRollback) => "Restore",
-        ConfirmAction::Platform(PlatformTask::InternalStorageSetup) => "Set Up Now",
-        ConfirmAction::Platform(PlatformTask::SdRepair) => "Repair",
-        ConfirmAction::Platform(PlatformTask::ReportNewId) => "New ID",
+        ConfirmAction::Platform(PlatformTask::InternalStorageSetup) => "Erase and Set Up",
+        ConfirmAction::Platform(PlatformTask::SdRepair) => "Repair Card",
+        ConfirmAction::Platform(PlatformTask::ReportNewId) => "Create ID",
         ConfirmAction::ReportsQuestion => "Send Reports",
         ConfirmAction::LoudVolume => "Raise Volume",
         ConfirmAction::KeepButtons => "Keep",
@@ -882,87 +919,113 @@ fn confirm_label(action: ConfirmAction) -> &'static str {
 
 fn confirm_copy(action: ConfirmAction) -> (&'static str, &'static str) {
     match action {
+        ConfirmAction::DeleteFile => (
+            "Delete this file?",
+            "will be permanently deleted from this player.",
+        ),
         ConfirmAction::DeletePlaylist => (
-            "Delete This Playlist?",
-            "The playlist file is deleted from the player. Your songs stay.",
+            "Delete this playlist?",
+            "This deletes the playlist file. Your songs stay on the player.",
         ),
         ConfirmAction::ClearPlaylist => (
-            "Clear This Playlist?",
-            "Every song is taken out of it. The playlist stays, and so do your songs.",
+            "Clear this playlist?",
+            "This removes all songs from the playlist. You keep the empty playlist and your \
+                 music files.",
         ),
         ConfirmAction::ClearQueue => (
-            "Clear Upcoming Songs?",
-            "The current song keeps playing. Songs after it are removed from the queue.",
+            "Clear upcoming songs?",
+            "The current song will keep playing. This removes everything after it from the queue.",
         ),
         ConfirmAction::RebuildLibrary => (
-            "Rebuild Music Library?",
-            "Every music file is read again. Your music is not changed, and the library stays usable while this runs.",
+            "Rebuild the music library?",
+            "The player will scan all your music again. You can keep browsing during the \
+                 scan. Your files won't change.",
         ),
         ConfirmAction::ForgetBluetooth => (
-            "Forget This Device?",
-            "You'll need to pair it again to use it.",
+            "Forget this device?",
+            "You'll need to pair this device again to reconnect.",
         ),
         ConfirmAction::ForgetWifi => (
-            "Forget This Network?",
-            "Its saved password is removed from the player.",
+            "Forget this network?",
+            "This removes the saved Wi-Fi password from the player.",
         ),
         ConfirmAction::ForgetAllWifi => (
-            "Forget All Wi-Fi Networks?",
-            "Every saved network and password is removed.",
+            "Forget all Wi-Fi networks?",
+            "This removes all saved networks and their passwords.",
         ),
         ConfirmAction::ForgetAllBluetooth => (
-            "Remove All Bluetooth Pairings?",
-            "Every paired headphone and speaker must be paired again.",
+            "Forget all Bluetooth devices?",
+            "You'll need to pair each device again.",
         ),
         ConfirmAction::ResetSettings => (
-            "Reset Reborn Settings?",
-            "Playback, audio and display settings return to their defaults. Music, queue and pairings stay.",
+            "Reset Reborn settings?",
+            "This restores playback, sound and display defaults. Your music, queue and paired \
+                 devices stay.",
         ),
         ConfirmAction::ClearCache => (
-            "Clear Cache?",
-            "Saved artwork copies are removed and recreated when needed. Music is not affected.",
+            "Clear artwork and lyrics?",
+            "This removes saved copies of covers and lyrics found online. They'll load again \
+                 when you need them. Your music won't change.",
         ),
-        ConfirmAction::PowerOff => ("Power Off?", "Your queue and position are saved."),
-        ConfirmAction::Reboot => ("Restart?", "Your queue and position are saved."),
+        ConfirmAction::ClearHistory => (
+            "Clear your listening history?",
+            "Your mixes, Most Played and Recently Played start over. Your music, playlists and \
+                 Wishlist stay.",
+        ),
+        ConfirmAction::PowerOff => (
+            "Turn off the player?",
+            "The player will save your queue and \
+             playback position.",
+        ),
+        ConfirmAction::Reboot => (
+            "Restart the player?",
+            "The player will save your queue and \
+             playback position.",
+        ),
         ConfirmAction::Platform(PlatformTask::UpdateApply) => (
-            "Restart and Install?",
-            "The player restarts, installs the update and starts the new version by itself. It takes about a minute. Use the charger or at least half a battery.",
+            "Restart and install the update?",
+            "Connect a charger or charge to at least 50%. The player will restart and install \
+                 the update automatically.",
         ),
-        ConfirmAction::Platform(PlatformTask::UpdateCancel) => (
-            "Cancel This Update?",
-            "The installed software stays as it is.",
-        ),
+        ConfirmAction::Platform(PlatformTask::UpdateCancel) => {
+            ("Cancel this update?", "You'll keep the current version.")
+        }
         ConfirmAction::Platform(PlatformTask::UpdateRollback) => (
-            "Restore Previous System?",
-            "The player restarts into the system that was installed before the last update.",
+            "Restore the previous version?",
+            "The player will restart with the version you used before the last update.",
         ),
         ConfirmAction::Platform(PlatformTask::InternalStorageSetup) => (
-            "Set Up Internal Storage?",
-            "You get 5.4 GB for music. The old Innioasis storage and every file on it are erased: copy them to a computer first (the Old Storage drive). The player restarts afterwards.",
+            "Erase internal storage?",
+            "All files on Old Storage will be erased. Copy them to a computer first. The \
+                 player will restart with 5.4 GB for music.",
         ),
         ConfirmAction::Platform(PlatformTask::SdRepair) => (
-            "Repair SD Card?",
-            "Fixes the card so music can be added again. Damaged files may be shortened or removed; the rest stays. Keep the player charging or above 30 %.",
+            "Repair the SD card?",
+            "Repair may shorten or remove damaged files. Other files stay on the card. Keep \
+                 the player charging or above 30% during repair.",
         ),
         ConfirmAction::Platform(PlatformTask::ReportNewId) => (
-            "Make a New Install ID?",
-            "Reports from now on can't be linked to the ones this player sent before.",
+            "Create a new install ID?",
+            "Future reports won't be linked to earlier reports through this ID.",
         ),
         ConfirmAction::ReportsQuestion => (
-            "Help Improve Y2Linux?",
-            "If something goes wrong, the player can send a report over Wi-Fi: logs and technical details, never your music, names or accounts. Change it in About & Updates.",
+            "Send error reports?",
+            "Send logs over Wi-Fi if an error occurs. Music, names and accounts are excluded. \
+                 Change this in Settings › System › Error Reports.",
         ),
         ConfirmAction::KeepButtons => (
-            "Keep These Buttons?",
-            "Choose Keep with the new buttons. Otherwise the old ones come back in 15 seconds.",
+            "Keep this button layout?",
+            "Use the new controls to choose Keep within 15 seconds. Otherwise, the previous \
+                 layout will return.",
         ),
         ConfirmAction::LoudVolume => (
-            "Raise the Volume?",
-            "Listening at high volume for a long time can damage your hearing. This is asked again after 20 hours of loud listening.",
+            "Raise the volume?",
+            "Listening at high volume for long periods can damage your hearing. This warning \
+                 returns after 20 hours of loud listening.",
         ),
         ConfirmAction::Platform(_) => (
-            "Run This Check?",
-            "It uses a private scratch area. Your music is not touched.",
+            "Run this check?",
+            "The check uses separate temporary storage. It won't change your music.",
         ),
     }
 }
@@ -1014,10 +1077,25 @@ pub fn atlases() -> reborn_graphics::Atlases<'static> {
 }
 
 pub(crate) fn track_title(t: &Track) -> &str {
-    if t.title.is_empty() {
+    if t.is_video() && (t.title.is_empty() || t.title == t.filename) {
+        // Most films have no title (the scan puts the file's name there); how the file ends says nothing to a viewer.
+        t.filename
+            .rsplit_once('.')
+            .map_or(&t.filename, |(name, _)| name)
+    } else if t.title.is_empty() {
         &t.filename
     } else {
         &t.title
+    }
+}
+/// Who a song is by; for a film or an episode without that, the folder it lies in.
+pub(crate) fn track_by(t: &Track) -> std::borrow::Cow<'_, str> {
+    let folder = t.path.parent().and_then(|p| p.file_name());
+    match folder {
+        Some(folder) if (t.is_video() || t.podcast) && t.artist.is_empty() => {
+            folder.to_string_lossy()
+        }
+        _ => names_or_unknown(&t.artist),
     }
 }
 fn display_or_unknown(value: &str) -> &str {
@@ -1036,10 +1114,11 @@ pub struct Levels {
     pub high: f32,
 }
 
-/// Customize > Cover Flow is on: Albums and Audiobooks show their covers in
+/// Customize > Cover Flow is on: Albums and the lists of audiobooks show their covers in
 /// a row (8.36; Albums only before).
 pub(crate) fn cover_flow(m: &AppModel) -> bool {
     m.settings.album_view == reborn_core::AlbumView::CoverFlow
+        && (m.screen != Screen::Audiobooks || shelves::has_covers(m))
 }
 /// An artist tag as shown: names joined by ";" read with commas (#40).
 fn names_or_unknown(value: &str) -> std::borrow::Cow<'_, str> {
@@ -1078,7 +1157,8 @@ fn track_matches(track: &Track, filter: &str) -> bool {
             || (track.artist.contains(value) && track.artists().contains(&value));
     }
     if let Some(value) = filter.strip_prefix("albumartist:") {
-        return album_artist_of(track) == value;
+        // One of its album artists (Y2Reborn #300), or the whole tag of a page saved before.
+        return track.album_artist == value || track.album_artists().contains(&value);
     }
     if let Some(value) = filter.strip_prefix("genre:") {
         return in_genre(track, value);
@@ -1153,7 +1233,7 @@ pub(crate) fn source_label(m: &AppModel) -> String {
         Screen::Tracks => match filter.strip_prefix("genre:") {
             Some("") => "No Genre".into(),
             Some(genre) => genre.to_owned(),
-            None => "Songs".into(),
+            None => screens::screen_title(m),
         },
         _ => screens::screen_title(m),
     }
@@ -1242,5 +1322,9 @@ pub(crate) fn timeout_label(seconds: u32) -> String {
     }
 }
 
+#[cfg(test)]
+mod list_tests;
+#[cfg(test)]
+mod shelf_tests;
 #[cfg(test)]
 mod tests;

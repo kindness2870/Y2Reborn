@@ -1,4 +1,0 @@
-    Checking reborn-platform v0.1.0 (/home/luca/Dokumente/Code/Y2Reborn/crates/reborn-platform)
-    Checking reborn-audio v0.1.0 (/home/luca/Dokumente/Code/Y2Reborn/crates/reborn-audio)
-    Checking reborn v0.1.0 (/home/luca/Dokumente/Code/Y2Reborn/app/reborn)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.44s

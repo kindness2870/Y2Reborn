@@ -124,13 +124,13 @@ pub(crate) fn draw(c: &mut Canvas, ui: &Ui) {
         }
     };
     match view.state() {
-        State::NotAsked | State::Loading => {
-            empty(c, "Loading…", "The notes come from the internet.")
-        }
+        State::NotAsked | State::Loading => empty(c, "Loading…", "Fetching release notes…"),
         State::Failed(reason) => empty(c, "No Notes Yet", reason),
-        State::Ready(_) if view.rows.is_empty() => {
-            empty(c, "No Notes", "This version has no notes for the player.")
-        }
+        State::Ready(_) if view.rows.is_empty() => empty(
+            c,
+            "No Notes",
+            "No release notes are available for this version.",
+        ),
         State::Ready(_) => {
             let offset = ui.ease(
                 "whats-new-scroll",

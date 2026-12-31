@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "frike-snake",
+  "name": "Snake",
+  "version": "1.1",
+  "api": 2,
+  "role": "app",
+  "exec": "frike-snake",
+  "description": "Eat fruit, wrap around the edges and steer through six gardens. Game by A.Smalko.",
+  "permissions": []
+}

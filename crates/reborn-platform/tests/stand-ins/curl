@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stands in for curl in the tests (a link in their folder): keeps what it was called with and answers reply.json.
+here=${0%/*}
+echo "$@" > "$here/argv"
+cat > "$here/body"
+cat "$here/reply.json"

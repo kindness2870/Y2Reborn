@@ -1,0 +1,4 @@
+LiquidY2 skin for Y2Reborn, by DucksIncorporated & Muse.
+Licensed under CC BY 4.0 (Creative Commons Attribution 4.0).
+All artwork was generated for this skin.
+Inter font (SIL Open Font License 1.1) is included; see fonts/Inter-OFL.txt.

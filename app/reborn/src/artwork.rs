@@ -23,6 +23,8 @@ pub struct Key {
     mtime: i64,
     mount: Option<u64>,
     embedded: bool,
+    /// Its own picture before the folder's, which is not this album's (`Track::shared_folder`).
+    own_first: bool,
     music: PathBuf,
 }
 impl Key {
@@ -35,6 +37,7 @@ impl Key {
             mtime: track.mtime,
             mount,
             embedded: track.artwork,
+            own_first: track.artwork && track.shared_folder,
             music: music.into(),
         }
     }
@@ -82,7 +85,8 @@ impl Key {
             add(&size.to_le_bytes());
             add(&modified.to_le_bytes());
         }
-        hash.max(1)
+        // Another order of the two gives another picture from the same files.
+        if self.own_first { !hash } else { hash }.max(1)
     }
     /// The cover as `side` x `side` RGBA, if the file is still the one this key names.
     pub fn load_cover(&self, side: usize, cancel: &Cancel) -> Option<Vec<u8>> {
@@ -109,7 +113,11 @@ pub enum Art {
     Track(Key),
     // The benchmark build shares this file and decodes covers only.
     #[allow(dead_code)]
-    Logo(PathBuf),
+    Logo {
+        file: PathBuf,
+        /// An app's icon, which fills its square; a station's logo gets a tile.
+        icon: bool,
+    },
 }
 impl From<Key> for Art {
     fn from(key: Key) -> Self {
@@ -117,17 +125,20 @@ impl From<Key> for Art {
     }
 }
 impl Art {
-    /// The picture as a `side` x `side` RGBA square: a cover, or a logo on its tile.
+    /// The picture as a `side` x `side` RGBA square: a cover, a logo on its tile, or an icon.
     fn load(&self, side: usize, cancel: &Cancel) -> Option<Vec<u8>> {
         match self {
             Self::Track(key) => key.load_cover(side, cancel),
-            Self::Logo(path) => {
+            Self::Logo { file, icon } => {
                 let _cpu_hint = reborn_platform::workload::CpuWorkloadLease::acquire_workload_hint(
                     reborn_platform::workload::Class::ArtworkDecode,
                 );
-                reborn_media::logo_image(path, side as u32)
+                reborn_media::logo_image(file, side as u32)
                     .ok()
-                    .and_then(|fitted| reborn_ui::art::logo_tile(&fitted))
+                    .and_then(|fitted| match icon {
+                        true => Some(reborn_ui::art::icon_tile(fitted)),
+                        false => reborn_ui::art::logo_tile(&fitted),
+                    })
             }
         }
     }
@@ -135,14 +146,14 @@ impl Art {
     fn folder_revision(&self) -> u64 {
         match self {
             Self::Track(key) => key.folder_revision(),
-            Self::Logo(_) => 0,
+            Self::Logo { .. } => 0,
         }
     }
     /// Size and modification time of the source, part of a cache file's name.
     fn revision(&self) -> (u64, i64) {
         match self {
             Self::Track(key) => key.revision(),
-            Self::Logo(path) => std::fs::metadata(path)
+            Self::Logo { file, .. } => std::fs::metadata(file)
                 .map(|m| {
                     (
                         m.len(),
@@ -550,7 +561,17 @@ fn load(key: &Key, source: &PinnedTrack, side: usize, cancel: &Cancel) -> (Optio
         reborn_platform::workload::Class::ArtworkDecode,
     );
     // The folder's cover first (one image for the whole album, chosen by the
-    // owner), the file's embedded picture only when the folder has none.
+    // owner), the file's embedded picture only when the folder has none. In a
+    // folder of several albums the other way round (Y2Reborn #323).
+    let own = || {
+        let mut media = MediaFile::open(source.path(), cancel.clone()).ok()?;
+        media.artwork(side as u32).ok()
+    };
+    if key.own_first {
+        if let Some(pixels) = own() {
+            return (Some(pixels), true);
+        }
+    }
     for name in folder_artwork_candidates(&source.sidecar_directory()).unwrap_or_default() {
         if cancel.is_cancelled() {
             break;
@@ -561,11 +582,9 @@ fn load(key: &Key, source: &PinnedTrack, side: usize, cancel: &Cancel) -> (Optio
             }
         }
     }
-    if key.embedded && !cancel.is_cancelled() {
-        if let Ok(mut media) = MediaFile::open(source.path(), cancel.clone()) {
-            if let Ok(pixels) = media.artwork(side as u32) {
-                return (Some(pixels), true);
-            }
+    if key.embedded && !key.own_first && !cancel.is_cancelled() {
+        if let Some(pixels) = own() {
+            return (Some(pixels), true);
         }
     }
     (None, false)
@@ -814,6 +833,30 @@ mod tests {
     }
 
     #[test]
+    fn in_a_folder_of_several_albums_a_songs_own_cover_wins() {
+        // Y2Reborn #323: one album's folder.jpg showed for every song beside it.
+        let root = std::env::temp_dir().join(format!("reborn-art-shared-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("cache")).unwrap();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures");
+        std::fs::copy(fixtures.join("artwork.flac"), root.join("song.flac")).unwrap();
+        std::fs::write(root.join("folder.png"), RED).unwrap();
+        let mut track = fixture_track(&root, "song.flac", 1, true);
+        let mut worker = Worker::spawn().unwrap();
+        let folder = reply(&mut worker, job(&root, &track, 7));
+        track.shared_folder = true;
+        let own = reply(&mut worker, job(&root, &track, 7));
+        assert!(!own.cache_hit, "not the thumbnail made the other way round");
+        assert_ne!(own.rgba, folder.rgba);
+        assert!(reply(&mut worker, job(&root, &track, 7)).cache_hit);
+        // A song without a picture still gets the folder's.
+        track.artwork = false;
+        assert_eq!(reply(&mut worker, job(&root, &track, 8)).rgba, folder.rgba);
+        drop(worker);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn a_folder_cover_deleted_or_added_makes_a_new_thumbnail() {
         // Y2Reborn #105: cover.jpg deleted, the songs unchanged; Cover Flow kept the old picture.
         let root =
@@ -935,7 +978,7 @@ mod tests {
                 names.push_str(&format!("{key:016x}\tno logo\t{}\n", s.name));
                 continue;
             };
-            let tile = Art::Logo(file).load(ART_SIZE, &Cancel::new().unwrap());
+            let tile = Art::Logo { file, icon: false }.load(ART_SIZE, &Cancel::new().unwrap());
             if let Some(tile) = &tile {
                 tiles += 1;
                 std::fs::write(out.join(format!("{key:016x}.rgba")), tile).unwrap();

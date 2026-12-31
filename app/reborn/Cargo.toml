@@ -15,6 +15,7 @@ reborn-library = { path = "../../crates/reborn-library" }
 reborn-platform = { path = "../../crates/reborn-platform" }
 reborn-graphics = { path = "../../crates/reborn-graphics" }
 reborn-ui = { path = "../../crates/reborn-ui" }
+reborn-store = { path = "../../crates/reborn-store" }
 reborn-control = { path = "../../crates/reborn-control" }
 
 [[bin]]

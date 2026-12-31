@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Skins · Reborn</title>
+<meta name="description" content="Preview Reborn skins for the Innioasis Y2, search by author and download a design for your player.">
+<meta name="theme-color" content="#06070a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2306070a'/%3E%3Cpath d='M5 17c3-5 5 5 8 0s5 5 8 0 4 3 6 0' fill='none' stroke='%236ea0ff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="skins.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="../" aria-label="Reborn, start page">
+    <svg viewBox="0 0 44 16" aria-hidden="true"><path d="M2 8c4-7 7 7 11 0s7 7 11 0 7 7 11 0 5 3 7 0"/></svg>
+    <span>Reborn</span>
+  </a>
+  <nav aria-label="Site">
+    <a href="../features/">Features</a>
+    <a href="../skins/" aria-current="page">Skins</a>
+    <a href="../apps/">Apps</a>
+    <a href="../make/">Make</a>
+    <a href="../#install">Install</a>
+  </nav>
+  <a class="button small" href="https://github.com/SchulzCode/Y2Linux/releases/latest">Download</a>
+</header>
+<main class="page">
+  <p class="eyebrow">Skin store</p>
+  <h1>Skins for Reborn</h1>
+  <p class="lead">Choose a skin to preview its screens. Install it over Wi-Fi from <strong>Settings → Skins → Get Skins</strong>, or download the ZIP here, extract it and copy the folder into <code>Skins</code> on your Y2.</p>
+  <div class="actions"><a class="button" href="../make/#skin">Make your own</a><a class="button ghost" href="submit.html">Submit a skin</a></div>
+  <div class="tools">
+    <input id="search" type="search" placeholder="Search skins or authors" aria-label="Search skins or authors">
+    <select id="order" aria-label="Order"><option value="name">By name</option><option value="new">Newest first</option></select>
+  </div>
+  <div class="tools" id="filters" role="group" aria-label="Show only"></div>
+  <p class="count" id="count" aria-live="polite">Loading skins…</p>
+  <noscript><p>This page needs JavaScript. The skins are also <a href="https://github.com/SchulzCode/Y2Reborn/tree/main/skins">on GitHub</a>.</p></noscript>
+  <ul class="gallery" id="gallery"></ul>
+  <dialog class="detail" id="detail" aria-labelledby="detail-name"></dialog>
+</main>
+<footer>
+  <p><a href="../make/#skin">Make a skin</a> · <a href="../make/#app">Make an app</a> · <a href="../make/#guides">All guides</a> · <a href="https://github.com/SchulzCode/Y2Reborn/issues/new/choose">Report a problem</a></p>
+  <p><a href="https://github.com/SchulzCode/Y2Reborn">Y2Reborn</a> and <a href="https://github.com/SchulzCode/Y2Linux">Y2Linux</a> on GitHub · Reborn uses the MIT licence · Open Sans uses the SIL Open Font Licence.</p>
+</footer>
+<script type="module" src="gallery.js"></script>
+</body>
+</html>

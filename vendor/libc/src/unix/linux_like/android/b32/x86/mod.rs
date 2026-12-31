@@ -27,18 +27,11 @@ s! {
         pub oldmask: c_ulong,
         pub cr2: c_ulong,
     }
-}
 
-s_no_extra_traits! {
     pub struct __c_anonymous_uc_sigmask_with_padding {
         pub uc_sigmask: crate::sigset_t,
         /* Android has a wrong (smaller) sigset_t on x86. */
-        __padding_rt_sigset: u32,
-    }
-
-    pub union __c_anonymous_uc_sigmask {
-        uc_sigmask: __c_anonymous_uc_sigmask_with_padding,
-        uc_sigmask64: crate::sigset64_t,
+        __padding_rt_sigset: Padding<u32>,
     }
 
     pub struct ucontext_t {
@@ -47,8 +40,15 @@ s_no_extra_traits! {
         pub uc_stack: crate::stack_t,
         pub uc_mcontext: mcontext_t,
         pub uc_sigmask__c_anonymous_union: __c_anonymous_uc_sigmask,
-        __padding_rt_sigset: u32,
+        __padding_rt_sigset: Padding<u32>,
         __fpregs_mem: _libc_fpstate,
+    }
+}
+
+s_no_extra_traits! {
+    pub union __c_anonymous_uc_sigmask {
+        uc_sigmask: __c_anonymous_uc_sigmask_with_padding,
+        uc_sigmask64: crate::sigset64_t,
     }
 
     #[repr(align(8))]
@@ -59,20 +59,6 @@ s_no_extra_traits! {
 
 cfg_if! {
     if #[cfg(feature = "extra_traits")] {
-        impl PartialEq for __c_anonymous_uc_sigmask_with_padding {
-            fn eq(&self, other: &__c_anonymous_uc_sigmask_with_padding) -> bool {
-                self.uc_sigmask == other.uc_sigmask
-                // Ignore padding
-            }
-        }
-        impl Eq for __c_anonymous_uc_sigmask_with_padding {}
-        impl hash::Hash for __c_anonymous_uc_sigmask_with_padding {
-            fn hash<H: hash::Hasher>(&self, state: &mut H) {
-                self.uc_sigmask.hash(state)
-                // Ignore padding
-            }
-        }
-
         impl PartialEq for __c_anonymous_uc_sigmask {
             fn eq(&self, other: &__c_anonymous_uc_sigmask) -> bool {
                 unsafe { self.uc_sigmask == other.uc_sigmask }
@@ -82,28 +68,6 @@ cfg_if! {
         impl hash::Hash for __c_anonymous_uc_sigmask {
             fn hash<H: hash::Hasher>(&self, state: &mut H) {
                 unsafe { self.uc_sigmask.hash(state) }
-            }
-        }
-
-        impl PartialEq for ucontext_t {
-            fn eq(&self, other: &Self) -> bool {
-                self.uc_flags == other.uc_flags
-                    && self.uc_link == other.uc_link
-                    && self.uc_stack == other.uc_stack
-                    && self.uc_mcontext == other.uc_mcontext
-                    && self.uc_sigmask__c_anonymous_union == other.uc_sigmask__c_anonymous_union
-                // Ignore padding field
-            }
-        }
-        impl Eq for ucontext_t {}
-        impl hash::Hash for ucontext_t {
-            fn hash<H: hash::Hasher>(&self, state: &mut H) {
-                self.uc_flags.hash(state);
-                self.uc_link.hash(state);
-                self.uc_stack.hash(state);
-                self.uc_mcontext.hash(state);
-                self.uc_sigmask__c_anonymous_union.hash(state);
-                // Ignore padding field
             }
         }
     }
@@ -244,12 +208,10 @@ pub const SYS_modify_ldt: c_long = 123;
 pub const SYS_adjtimex: c_long = 124;
 pub const SYS_mprotect: c_long = 125;
 pub const SYS_sigprocmask: c_long = 126;
-#[deprecated(since = "0.2.70", note = "Functional up to 2.6 kernel")]
-pub const SYS_create_module: c_long = 127;
+// 127 was SYS_create_module
 pub const SYS_init_module: c_long = 128;
 pub const SYS_delete_module: c_long = 129;
-#[deprecated(since = "0.2.70", note = "Functional up to 2.6 kernel")]
-pub const SYS_get_kernel_syms: c_long = 130;
+// 130 was SYS_get_kernel_syms
 pub const SYS_quotactl: c_long = 131;
 pub const SYS_getpgid: c_long = 132;
 pub const SYS_fchdir: c_long = 133;
@@ -292,8 +254,7 @@ pub const SYS_mremap: c_long = 163;
 pub const SYS_setresuid: c_long = 164;
 pub const SYS_getresuid: c_long = 165;
 pub const SYS_vm86: c_long = 166;
-#[deprecated(since = "0.2.70", note = "Functional up to 2.6 kernel")]
-pub const SYS_query_module: c_long = 167;
+// 167 was SYS_query_module
 pub const SYS_poll: c_long = 168;
 pub const SYS_nfsservctl: c_long = 169;
 pub const SYS_setresgid: c_long = 170;
@@ -590,7 +551,7 @@ f! {
     // This workaround can be removed if the minimum Android version is bumped.
     // When the workaround is removed, `accept4` can be moved back
     // to `linux_like/mod.rs`
-    pub fn accept4(
+    pub unsafe fn accept4(
         fd: c_int,
         addr: *mut crate::sockaddr,
         len: *mut crate::socklen_t,

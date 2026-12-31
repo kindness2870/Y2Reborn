@@ -5,8 +5,36 @@ use crate::{Item, Ui};
 use reborn_core::{AppModel, Effect, PlaybackState, Screen, Source, Track};
 use std::collections::HashMap;
 
-/// A skin package in memory. Pictures are PNG files (read by size, filled
-/// with one colour) or text "WxH".
+/// The size a PNG, JPEG or WebP file names in its header, or text "WxH".
+fn picture_size(b: &[u8]) -> Option<(u32, u32)> {
+    let le = |at: usize| Some(u32::from(*b.get(at)?) | u32::from(*b.get(at + 1)?) << 8);
+    let be = |at: usize| Some(u32::from(*b.get(at)?) << 8 | u32::from(*b.get(at + 1)?));
+    if b.get(1..4) == Some(b"PNG") {
+        return Some((be(18)?, be(22)?));
+    }
+    if b.starts_with(&[0xFF, 0xD8]) {
+        let mut at = 2;
+        // The first frame header (SOF); C4, C8 and CC are other segments.
+        while !matches!(b.get(at + 1)?, 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF) {
+            at += 2 + be(at + 2)? as usize;
+        }
+        return Some((be(at + 7)?, be(at + 5)?));
+    }
+    match b.get(8..16) {
+        Some(b"WEBPVP8 ") => return Some((le(26)? & 0x3FFF, le(28)? & 0x3FFF)),
+        Some(b"WEBPVP8L") => {
+            let bits = le(21)? | le(23)? << 16;
+            return Some(((bits & 0x3FFF) + 1, (bits >> 14 & 0x3FFF) + 1));
+        }
+        Some(b"WEBPVP8X") => return Some((le(24)? + 1, le(27)? + 1)),
+        _ => {}
+    }
+    let (w, h) = std::str::from_utf8(b).ok()?.trim().split_once('x')?;
+    Some((w.parse().ok()?, h.parse().ok()?))
+}
+
+/// A skin package in memory. Pictures are files (read by size, filled with
+/// one colour) or text "WxH".
 #[derive(Default)]
 struct Mem(HashMap<String, Vec<u8>>);
 
@@ -27,16 +55,7 @@ impl Files for Mem {
     }
     fn picture(&self, name: &str, max_w: u32, max_h: u32) -> Result<(u32, u32, Vec<u8>), String> {
         let b = self.0.get(name).ok_or("is missing")?;
-        let (w, h) = if b.len() >= 24 && &b[1..4] == b"PNG" {
-            (
-                u32::from_be_bytes(b[16..20].try_into().unwrap()),
-                u32::from_be_bytes(b[20..24].try_into().unwrap()),
-            )
-        } else {
-            let text = std::str::from_utf8(b).map_err(|_| "not a picture")?;
-            let (w, h) = text.trim().split_once('x').ok_or("not a picture")?;
-            (w.parse().unwrap(), h.parse().unwrap())
-        };
+        let (w, h) = picture_size(b).ok_or("not a picture")?;
         if w > max_w || h > max_h {
             return Err("too large".into());
         }
@@ -46,19 +65,13 @@ impl Files for Mem {
 
 const CLASSIC: &str = include_str!("../../../../skins/classic/skin.json");
 /// Every shipped skin's manifest.
-const SHIPPED: [&str; 19] = [
+const SHIPPED: [&str; 13] = [
     include_str!("../../../../skins/big-type/skin.json"),
     include_str!("../../../../skins/bunny-bow/skin.json"),
     include_str!("../../../../skins/cassette/skin.json"),
     include_str!("../../../../skins/gilded-grove/skin.json"),
     include_str!("../../../../skins/classic/skin.json"),
     include_str!("../../../../skins/luna-xp/skin.json"),
-    include_str!("../../../../skins/mini-blue/skin.json"),
-    include_str!("../../../../skins/mini-gold/skin.json"),
-    include_str!("../../../../skins/mini-green/skin.json"),
-    include_str!("../../../../skins/mini-pink/skin.json"),
-    include_str!("../../../../skins/mini-silver/skin.json"),
-    include_str!("../../../../skins/nano-glass/skin.json"),
     include_str!("../../../../skins/neon/skin.json"),
     include_str!("../../../../skins/paper/skin.json"),
     include_str!("../../../../skins/pixel-quest/skin.json"),
@@ -489,7 +502,6 @@ fn a_skin_draws_its_layout_with_one_focus_and_atlas_bounded_quads() {
         Screen::Tracks,
         Screen::Settings,
         Screen::Update,
-        Screen::Theme,
     ] {
         let mut m = model(screen);
         m.navigation.focus = 1;
@@ -710,16 +722,10 @@ fn the_picker_lists_skins_and_selecting_one_asks_for_it() {
         ..Default::default()
     };
     let tracks = library(1);
-    // Settings v2: Skin is on Display & Skin, no longer a place of Settings itself.
     let mut m = model(Screen::Settings);
-    assert!(!ui.rows(&m, &tracks).iter().any(|r| r.key == "theme"));
-    m.screen = Screen::SettingsDisplay;
     let rows = ui.rows(&m, &tracks);
-    let theme_row = rows
-        .iter()
-        .position(|r| r.key == "theme")
-        .expect("Skin row");
-    assert_eq!(rows[theme_row].label, "Skin");
+    let theme_row = rows.iter().position(|r| r.key == "theme").expect("Skins");
+    assert_eq!(rows[theme_row].label, "Skins");
     assert_eq!(rows[theme_row].secondary, "Reborn");
     m.navigation.focus = theme_row;
     assert!(matches!(
@@ -728,17 +734,21 @@ fn the_picker_lists_skins_and_selecting_one_asks_for_it() {
     ));
     assert_eq!(m.screen, Screen::Theme);
     let rows: Vec<Item> = ui.rows(&m, &tracks);
-    assert_eq!(rows[0].key, "theme_set:");
-    assert_eq!(rows[0].kind, crate::RowKind::Check(true));
+    assert_eq!(
+        (&*rows[0].key, &*rows[0].label),
+        ("skins:store", "Get Skins")
+    );
+    assert_eq!(m.navigation.focus, 1, "opens on the skin in use");
+    assert_eq!(rows[1].key, "theme_set:");
+    assert_eq!(rows[1].kind, crate::RowKind::Check(true));
     // Reborn's own look in light colours comes next (Y2Linux #112).
-    assert_eq!(rows[1].key, "theme_set:reborn-light");
-    assert_eq!(rows[1].label, "Reborn Light");
-    assert_eq!(rows[1].kind, crate::RowKind::Check(false));
-    // No author line (UI v4): the picker shows each look's swatch instead.
-    assert_eq!(rows[2].secondary, "");
+    assert_eq!(rows[2].key, "theme_set:reborn-light");
+    assert_eq!(rows[2].label, "Reborn Light");
+    assert_eq!(rows[2].kind, crate::RowKind::Check(false));
+    assert_eq!(rows[3].secondary, "");
     // A skin that can't be used says so, and Select shows the whole reason (Y2Linux #161).
-    assert!(rows[3].enabled && rows[3].secondary.starts_with("Can't be used"));
-    m.navigation.focus = 3;
+    assert!(rows[4].enabled && rows[4].secondary.starts_with("Unavailable · Press Select"));
+    m.navigation.focus = 4;
     assert_eq!(
         ui.action(&mut m, &tracks, reborn_core::Action::Select),
         Effect::None
@@ -749,7 +759,7 @@ fn the_picker_lists_skins_and_selecting_one_asks_for_it() {
         .filter
         .contains("can't be used: Made for skin format 9"));
     ui.action(&mut m, &tracks, reborn_core::Action::Back);
-    m.navigation.focus = 2;
+    m.navigation.focus = 3;
     match ui.action(&mut m, &tracks, reborn_core::Action::Select) {
         Effect::SetTheme(id) => assert_eq!(id, "classic"),
         other => panic!("{other:?}"),
@@ -1241,7 +1251,8 @@ fn an_empty_audiobook_shelf_shows_its_empty_state_not_an_empty_cover_flow() {
     let mut books = library(1);
     books[0].path = "/data/music/Hörbücher/Momo/01.mp3".into();
     books[0].book = reborn_core::books::is_book(&books[0]);
-    let m = model(Screen::Audiobooks);
+    let mut m = model(Screen::Audiobooks);
+    m.navigation.filter = "all".into();
     assert!(crate::cover_flow(&m));
     assert_eq!(layout(&m, &books), Some("cover_flow"));
     for screen in [Screen::Albums, Screen::Audiobooks] {
@@ -1786,6 +1797,47 @@ fn a_sheet_over_a_scrolled_list_scrolls_apart_from_it() {
     assert!(rows.iter().any(|q| q.y < 230.), "the top row is not blank");
 }
 
+/// Y2Linux #223: Lowercase's home shows the highlighted entry large, above the menu. The two lists
+/// shared one spring, which never came to rest and left rows lying over each other, and the wheel
+/// scrolled by the first one's single row.
+#[test]
+fn two_lists_of_the_same_rows_scroll_by_the_long_one_and_come_to_rest() {
+    let tracks = library(30);
+    let skin = compile_test(
+        r##"{"list": [
+          {"type": "list", "x": 0, "y": 0, "w": 480, "rows": 1, "row_height": 90,
+            "row": [{"type": "text", "x": 10, "y": 0, "w": 300, "h": 90, "text": "{label}", "color": "#FF0000"}]},
+          {"type": "list", "x": 0, "y": 120, "w": 480, "rows": 6, "row_height": 40,
+            "row": [{"type": "rect", "x": 0, "y": 0, "w": 200, "h": 40, "color": "#00FF00"}]}]}"##,
+    )
+    .unwrap();
+    let mut ui = skinned(skin);
+    ui.ui_motion = true;
+    let mut m = model(Screen::Tracks);
+    ui.draw(&m, &tracks, false);
+    for _ in 0..3 {
+        ui.action(&mut m, &tracks, reborn_core::Action::NavigateDown);
+        ui.draw(&m, &tracks, false);
+    }
+    assert_eq!((m.navigation.focus, m.navigation.scroll), (3, 0));
+    for _ in 0..4 {
+        ui.action(&mut m, &tracks, reborn_core::Action::NavigateDown);
+        ui.draw(&m, &tracks, false);
+    }
+    assert_eq!((m.navigation.focus, m.navigation.scroll), (7, 2));
+    let mut quads = ui.draw(&m, &tracks, false);
+    for _ in 0..40 {
+        if !ui.motion.settling() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        quads = ui.draw(&m, &tracks, false);
+    }
+    assert!(!ui.motion.settling(), "the lists come to rest");
+    let rows: Vec<f32> = coloured(&quads, 0x00FF_00FF).iter().map(|q| q.y).collect();
+    assert_eq!(rows, [120., 160., 200., 240., 280., 320.]);
+}
+
 /// Y2Reborn #221: when the atlas runs short, the small fonts that show names get Cyrillic first,
 /// and the letters most languages use come before the rare ones. A Winamp copy with full Noto
 /// fonts had Cyrillic only in its first three fonts by name, not in the list's.
@@ -2277,4 +2329,94 @@ fn cover_flow_and_lists_take_the_skins_missing_cover_and_shuffle_pictures() {
         0,
         "after a library change every cover is looked for again"
     );
+}
+
+/// Y2Reborn #373: a page with a description shows fewer rows than the skin's first list has. The
+/// steps up from the end counted that first list, and the page moved a row at once.
+#[test]
+fn going_up_from_the_end_the_page_stays_until_the_top_row_is_reached() {
+    use reborn_core::Action::{NavigateDown, NavigateUp};
+    let list = LIST.replace(
+        "\"list\": [",
+        "\"list\": [{\"type\": \"list\", \"x\": 0, \"y\": 40, \"w\": 480, \"rows\": 6, \"row_height\": 40,
+          \"if\": \"!screen_library\", \"row\": [{\"type\": \"text\", \"x\": 10, \"y\": 0, \"w\": 300, \"h\": 40, \"text\": \"{label}\"}]},",
+    );
+    assert_ne!(list, LIST);
+    let mut ui = skinned(compile_test(&list).unwrap());
+    let mut m = model(Screen::SettingsLibrary);
+    m.navigation.filter = crate::list_actions::UNREAD.into();
+    m.library.unread = (0..12).map(|i| format!("/int/{i}.flac").into()).collect();
+    let count = ui.row_count(&m, &[]);
+    let shown = ui.visible_count(&m, &[]);
+    assert_eq!(shown, 4, "the list drawn, not the skin's first");
+    assert!(shown < count, "a page longer than the screen");
+    let end = count - shown;
+    for _ in 1..count {
+        ui.action(&mut m, &[], NavigateDown);
+    }
+    for _ in 1..shown {
+        assert_eq!(m.navigation.scroll, end, "the page stays");
+        ui.action(&mut m, &[], NavigateUp);
+    }
+    assert_eq!(m.navigation.scroll, end);
+    ui.action(&mut m, &[], NavigateUp);
+    assert_eq!(m.navigation.scroll, end - 1, "and moves at its top row");
+}
+
+/// The files of a skin in this repository.
+fn read_all(dir: &std::path::Path) -> Mem {
+    let mut files = Mem::default();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let name = path.strip_prefix(dir).unwrap().to_str().unwrap();
+                files = files.with(name, &std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    files
+}
+
+/// The settings are Reborn's newest pages in every skin, made from its list: all skins that ship
+/// or are in the store have them, and what they say comes from `views_places`.
+#[test]
+fn every_skin_has_the_newest_settings() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut seen = 0;
+    for source in ["skins", "store-skins", "community-skins"] {
+        for dir in std::fs::read_dir(root.join(source)).unwrap().flatten() {
+            let Ok(text) = std::fs::read_to_string(dir.path().join("skin.json")) else {
+                continue;
+            };
+            let id = dir.file_name().into_string().unwrap();
+            let skin = compile(&id, &text, &read_all(&dir.path())).unwrap();
+            assert!(skin.settings().is_some(), "{}: no settings", skin.id);
+            let ui = skinned(skin);
+            let shown = ui.visible_count(&model(Screen::Settings), &[]);
+            assert!((3..=9).contains(&shown), "{shown} rows");
+            assert!(ui.row_count(&model(Screen::Settings), &[]) >= shown);
+            seen += 1;
+        }
+    }
+    assert!(seen >= 40, "{seen} skins");
+}
+
+/// A page the skin names itself is still Reborn's: the settings would fall behind otherwise. A skin
+/// without a list keeps its own.
+#[test]
+fn settings_come_from_the_list_and_not_from_an_old_page() {
+    let own =
+        r#""settings": [{"type": "text", "x": 0, "y": 0, "w": 480, "h": 30, "text": "mine"}]"#;
+    let with_list = LIST.replacen("{\"list\"", &format!("{{{own}, \"list\""), 1);
+    let ui = skinned(compile_test(&with_list).unwrap());
+    let m = model(Screen::Settings);
+    let skin = ui.skin.as_deref().unwrap();
+    let key = |skin: &Skin| crate::screens::skin_layout(skin, &ui, &m, &[]).map(|l| l.0);
+    assert_eq!(key(skin), Some("list"));
+    let alone = compile_test(&format!("{{{own}}}")).unwrap();
+    assert_eq!(key(&alone), Some("settings"));
 }

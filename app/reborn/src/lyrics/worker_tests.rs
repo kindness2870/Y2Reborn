@@ -27,7 +27,12 @@ fn replacement_is_bounded_stale_results_are_rejected_and_sleep_waits_for_active_
     let request = |worker: &mut Worker, id| {
         let track = track(id);
         let deadline = Instant::now() + Duration::from_secs(2);
-        while !worker.request(Key::new(&track, &[]), track.clone(), "/music".into()) {
+        while !worker.request(
+            Key::new(&track, &[]),
+            track.clone(),
+            "/music".into(),
+            Ask::No,
+        ) {
             assert!(Instant::now() < deadline);
             thread::yield_now();
         }

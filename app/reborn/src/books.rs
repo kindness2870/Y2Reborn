@@ -19,7 +19,7 @@ use std::{
 /// A pause shorter than this continues in place, without a rewind.
 const REWIND_AFTER: Duration = Duration::from_secs(30);
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
@@ -38,10 +38,10 @@ pub fn seek_step(held: Duration) -> u64 {
 }
 
 impl Runtime {
+    /// From the list the pages keep: grouping the whole library again took a second each time a
+    /// book was opened, whatever its size, and at every checkpoint while one played (Y2Linux #192).
     pub(crate) fn book_by_key(&self, key: &str) -> Option<Book> {
-        books::books(&self.model.library.tracks)
-            .into_iter()
-            .find(|b| b.key == key)
+        self.ui.book(&self.model.library.tracks, key)
     }
 
     /// Remember where the playing book is (written with the next checkpoint).
@@ -93,6 +93,9 @@ impl Runtime {
 
     fn marks(&self, book: &Book) -> Vec<Vec<ChapterMark>> {
         let library = &self.model.library;
+        if library.shelf.whole.contains(&book.key) {
+            return vec![vec![]; book.parts.len()];
+        }
         book.parts
             .iter()
             .map(|&i| {
@@ -161,13 +164,49 @@ impl Runtime {
         };
         let mut got = false;
         while let Ok((path, marks)) = reader.results.try_recv() {
-            self.model.library.chapters.insert(path, marks);
-            got = true;
+            match marks {
+                // A file without chapters shows nothing new. Taken in, each one had every shelf
+                // row and the page made again, 1 000 times for a book of 1 000 files (Y2Linux #192).
+                Ok(marks) if marks.is_empty() => {}
+                Ok(marks) => {
+                    self.model.library.chapters.insert(path, marks);
+                    got = true;
+                }
+                // Not "no chapters": opening the book again reads the file again (#276).
+                Err(error) => {
+                    self.chapters_asked.remove(&path);
+                    self.log.emit(
+                        Level::Warn,
+                        "library",
+                        "chapters_unread",
+                        &error,
+                        None,
+                        json!({"path":path}),
+                    );
+                }
+            }
         }
-        if !got {
-            return;
+        if got {
+            self.renew_chapters();
         }
+    }
+
+    /// Show a book's chapters, or each of its files as one piece.
+    pub(crate) fn set_book_chapters(&mut self, key: String, shown: bool) {
+        let whole = &mut self.model.library.shelf.whole;
+        if shown {
+            whole.remove(&key);
+        } else {
+            whole.insert(key);
+        }
+        self.write_shelf();
+        self.renew_chapters();
+    }
+
+    /// The playing book's chapters, from the marks known now.
+    fn renew_chapters(&mut self) {
         if let Some(listening) = &self.model.book {
+            let whole = self.model.library.shelf.whole.contains(&listening.key);
             let parts: Vec<&Track> = listening
                 .parts
                 .iter()
@@ -181,6 +220,7 @@ impl Runtime {
                             .library
                             .chapters
                             .get(&t.path)
+                            .filter(|_| !whole)
                             .cloned()
                             .unwrap_or_default()
                     })
@@ -309,9 +349,12 @@ pub fn save_shelf(path: &Path, shelf: &Shelf) -> Result<(), String> {
 
 /// Reads chapter marks off the UI thread; a file that cannot be read has
 /// none (and is not asked for again by the caller).
+/// A file's chapter marks (none for a file without), or why it could not be read.
+type Marks = Result<Vec<ChapterMark>, String>;
+
 pub struct ChapterReader {
     requests: Sender<Vec<PathBuf>>,
-    pub results: Receiver<(PathBuf, Vec<ChapterMark>)>,
+    pub results: Receiver<(PathBuf, Marks)>,
 }
 impl ChapterReader {
     pub fn spawn() -> std::io::Result<Self> {
@@ -338,7 +381,7 @@ impl ChapterReader {
     }
 }
 
-pub fn read(path: &Path) -> Vec<ChapterMark> {
+pub fn read(path: &Path) -> Marks {
     let _cpu_hint = reborn_platform::workload::CpuWorkloadLease::acquire_workload_hint(
         reborn_platform::workload::Class::ArtworkDecode,
     );
@@ -355,7 +398,6 @@ pub fn read(path: &Path) -> Vec<ChapterMark> {
                 })
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -400,14 +442,15 @@ mod tests {
     #[test]
     fn chapter_marks_are_read_from_book_files() {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures");
-        let marks = read(&fixtures.join("book-chapters.m4b"));
+        let marks = read(&fixtures.join("book-chapters.m4b")).unwrap();
         let titles: Vec<_> = marks.iter().map(|m| m.title.as_str()).collect();
         assert_eq!(
             titles,
             ["Opening", "Chapter 1: The Start", "Kapitel 2: Über Umwege"]
         );
-        assert!(read(&fixtures.join("tone.flac")).is_empty());
-        assert!(read(&fixtures.join("missing.m4b")).is_empty());
+        assert_eq!(read(&fixtures.join("tone.flac")), Ok(vec![]));
+        // Not "no chapters": it is asked for again (#276).
+        assert!(read(&fixtures.join("missing.m4b")).is_err());
         let reader = ChapterReader::spawn().unwrap();
         reader.want(vec![fixtures.join("book-chapters.mp3")]);
         let (path, marks) = reader
@@ -415,6 +458,6 @@ mod tests {
             .recv_timeout(std::time::Duration::from_secs(10))
             .unwrap();
         assert!(path.ends_with("book-chapters.mp3"));
-        assert_eq!(marks.len(), 3);
+        assert_eq!(marks.unwrap().len(), 3);
     }
 }

@@ -18,6 +18,11 @@ pub(crate) fn now(ui: &Ui) -> i64 {
     })
 }
 
+/// The system clock was set since the start.
+pub(crate) fn clock_set(ui: &Ui) -> bool {
+    now(ui) >= CLOCK_SET_AFTER
+}
+
 /// The chosen zone's rule; a name the table no longer has reads as UTC.
 pub(crate) fn rule(m: &AppModel) -> Rule {
     clock::zone(&m.settings.time_zone).unwrap_or(Rule::UTC)
@@ -41,7 +46,7 @@ pub(crate) fn read(ui: &Ui, m: &AppModel) -> Option<Clock> {
             return clock.clone();
         }
     }
-    let clock = (now >= CLOCK_SET_AFTER).then(|| {
+    let clock = clock_set(ui).then(|| {
         let (local, twelve) = (rule(m).local(now), clock::twelve_hour(zone));
         Clock {
             time: clock::clock_text(&local, twelve),

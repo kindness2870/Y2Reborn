@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Submit a skin · Reborn</title>
+<meta name="description" content="Share your Reborn skin in the skin store.">
+<meta name="theme-color" content="#06070a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2306070a'/%3E%3Cpath d='M5 17c3-5 5 5 8 0s5 5 8 0 4 3 6 0' fill='none' stroke='%236ea0ff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="skins.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="../" aria-label="Reborn, start page">
+    <svg viewBox="0 0 44 16" aria-hidden="true"><path d="M2 8c4-7 7 7 11 0s7 7 11 0 7 7 11 0 5 3 7 0"/></svg>
+    <span>Reborn</span>
+  </a>
+  <nav aria-label="Site">
+    <a href="../features/">Features</a>
+    <a href="../skins/" aria-current="page">Skins</a>
+    <a href="../apps/">Apps</a>
+    <a href="../make/">Make</a>
+    <a href="../#install">Install</a>
+  </nav>
+  <a class="button small" href="https://github.com/SchulzCode/Y2Linux/releases/latest">Download</a>
+</header>
+<main class="page">
+  <p class="eyebrow">Skin store</p>
+  <h1>Submit a skin</h1>
+  <p class="lead">Your browser checks the files and creates a ZIP on your computer. You’ll attach it to a public GitHub issue in the last step. You need a free GitHub account to submit.</p>
+  <p class="note">Don’t have a skin yet? <a href="../make/#skin">Make one in four steps</a>.</p>
+
+  <div class="drop" id="drop">
+    <h3>Drop a skin folder or ZIP here</h3>
+    <p>Choose the folder containing <code>skin.json</code>. Include only one skin per submission.</p>
+    <div class="actions">
+      <span><input class="hidden-input" id="folder" type="file" webkitdirectory><label class="button" for="folder">Choose a folder</label></span>
+      <span><input class="hidden-input" id="zip" type="file" accept=".zip"><label class="button ghost" for="zip">Choose a ZIP</label></span>
+    </div>
+  </div>
+  <div class="result" id="result" role="status" hidden></div>
+
+  <form class="form" id="form" hidden>
+    <label class="field">Skin name <input id="name" maxlength="40" required></label>
+    <label class="field">Author <small>Your public display name</small><input id="author" maxlength="60" required></label>
+    <label class="field">Describe your skin in one sentence <input id="description" maxlength="200"></label>
+    <label class="field">Choose a licence
+      <select id="license">
+        <option value="CC BY 4.0">Attribution (CC BY 4.0)</option>
+        <option value="CC BY-SA 4.0">Attribution and share alike (CC BY-SA 4.0)</option>
+        <option value="CC0 1.0">Public domain dedication (CC0 1.0)</option>
+        <option value="MIT">MIT</option>
+      </select></label>
+    <label class="field">Where did you get the images and fonts?
+      <textarea id="origin" rows="3" maxlength="1000" required placeholder="I drew the pictures. The font is Inter (SIL Open Font License)."></textarea></label>
+    <label class="tick"><input id="confirm" type="checkbox" required><span>I made this skin or have permission to share it and all its assets. It contains no copied logos or fonts that prohibit redistribution.<br><small>Your submission stays public on GitHub even if the store declines it.</small></span></label>
+    <div class="actions"><button class="button" type="submit">Continue</button></div>
+  </form>
+
+  <section id="finish" hidden>
+    <h2>Finish on GitHub</h2>
+    <ol class="steps">
+      <li><strong>Download the ZIP this page created.</strong> <br><button class="button ghost" id="save" type="button">Save ZIP</button></li>
+      <li><strong>Open the form on GitHub</strong> and sign in. Drag the ZIP into <em>The skin</em>, review the prefilled details, tick the confirmation box and choose <em>Create</em>. <br><a class="button" id="github" target="_blank" rel="noopener">Continue on GitHub</a></li>
+    </ol>
+    <p class="note">Your skin will go through a second check using Reborn’s rendering engine. Watch the GitHub issue for screenshots, any fixes you need to make and the maintainer’s review.</p>
+  </section>
+  <section class="guide">
+    <h2>Before you submit</h2>
+    <ul class="ticks">
+      <li>You tried the skin on a Y2 or looked at <a href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#testing-your-skin">every screen on your computer</a>.</li>
+      <li>It has its own <code>name</code> in <code>skin.json</code>, not the name of a bundled skin.</li>
+      <li>You may share every image and font in it.</li>
+      <li>For the best result, go through the <a href="https://github.com/SchulzCode/Y2Reborn/blob/main/docs/skins.md#checklist-for-a-complete-skin">checklist for a complete skin</a>.</li>
+    </ul>
+    <h2>Updating a skin?</h2>
+    <p>Raise <code>version</code> in <code>skin.json</code> and drag the new ZIP into a comment on your first submission.</p>
+  </section>
+</main>
+<footer>
+  <p><a href="../make/#skin">Make a skin</a> · <a href="../make/#app">Make an app</a> · <a href="../make/#guides">All guides</a> · <a href="https://github.com/SchulzCode/Y2Reborn/issues/new/choose">Report a problem</a></p>
+  <p><a href="https://github.com/SchulzCode/Y2Reborn">Y2Reborn</a> and <a href="https://github.com/SchulzCode/Y2Linux">Y2Linux</a> on GitHub · Reborn uses the MIT licence · Open Sans uses the SIL Open Font Licence.</p>
+</footer>
+<script type="module" src="submit.js"></script>
+</body>
+</html>

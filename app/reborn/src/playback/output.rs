@@ -917,7 +917,10 @@ mod tests {
         // The last write was long ago: the station stalled and the decoder had nothing.
         st.last_progress = long_ago();
         st.accept(block());
-        assert!(!st.write_stuck(), "a station that comes back must keep playing");
+        assert!(
+            !st.write_stuck(),
+            "a station that comes back must keep playing"
+        );
     }
 
     #[test]

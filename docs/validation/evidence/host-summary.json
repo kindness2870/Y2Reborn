@@ -1,7 +1,0 @@
-{
-  "unit_tests": 50,
-  "daemon_checks": 20,
-  "tooling_tests": 3,
-  "clippy": "passed with -D warnings",
-  "hardware_acceptance": false
-}

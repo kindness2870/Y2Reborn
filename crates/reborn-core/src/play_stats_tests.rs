@@ -84,3 +84,17 @@ fn recently_added_is_newest_file_first() {
     let tracks = vec![song("old", 10), song("new", 30), song("mid", 20)];
     assert_eq!(recently_added(&tracks), vec![1, 2, 0]);
 }
+
+/// Y2Linux #224: bought long ago, copied today.
+#[test]
+fn a_song_that_came_later_is_ahead_of_newer_files() {
+    let mut tracks = vec![
+        song("new", 30),
+        song("bought", 5),
+        song("too", 7),
+        song("old", 10),
+    ];
+    tracks[1].added = 40;
+    tracks[2].added = 40;
+    assert_eq!(recently_added(&tracks), vec![2, 1, 0, 3]);
+}

@@ -117,7 +117,7 @@ impl Purpose {
             Self::PlaylistNew | Self::PlaylistRename => "Playlist name".into(),
             Self::LastFmUser => "Username".into(),
             Self::LastFmPassword { username } => format!("Password for “{username}”"),
-            Self::DeviceName => "What cars and headphones show (empty: Y2Linux)".into(),
+            Self::DeviceName => "Device name · Leave blank for Y2Linux".into(),
         }
     }
 }

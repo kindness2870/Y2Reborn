@@ -52,7 +52,7 @@ impl Runtime {
         {
             return Err("sleep_preparation_busy".into());
         }
-        if !self.lyrics.quiesce() {
+        if !self.lyrics.quiesce() || !self.listener.quiesce() {
             return Err("sleep_preparation_busy".into());
         }
         if !self.background.quiesce() {

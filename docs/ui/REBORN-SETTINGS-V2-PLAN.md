@@ -1,7 +1,6 @@
 # Reborn Settings v2: places that say what they hold, and every setting explained
 
-<!-- knowledge-base-scope: planning -->
-> **Planning scope.** The owner's request of 2026-11-30 ("a better navigation within the settings menu that
+> **In releases since Beta 9.3.46; Beta 10 changed the pages again.** The owner's request of 2026-11-30 ("a better navigation within the settings menu that
 > makes sense while using it, and explain each setting more"), the decisions taken and what was built. The
 > resulting tree and the rules for adding a setting are in [REBORN-SETTINGS-MAP.md](REBORN-SETTINGS-MAP.md).
 

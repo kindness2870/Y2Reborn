@@ -157,6 +157,8 @@ pub enum Command {
     ScrollBack,
     NowPlaying,
     Queue,
+    /// The lyrics of the song playing.
+    Lyrics,
     PlayPause,
     Next,
     Previous,
@@ -185,13 +187,17 @@ pub enum Command {
     OpenRadio,
     OpenSearch,
     OpenSettings,
+    /// The app drawer, from anywhere (on Home holding Back opens it too).
+    OpenApps,
+    /// Writes the moment into the log, for the report sent after it.
+    MarkProblem,
     /// Not offered: the start-up escape (Back held five seconds) asks for it.
     RebornDefault,
 }
 
 impl Command {
     /// What the pickers offer, in their order.
-    pub const OFFERED: [Self; 35] = [
+    pub const OFFERED: [Self; 38] = [
         Self::Select,
         Self::Back,
         Self::Home,
@@ -200,6 +206,7 @@ impl Command {
         Self::ScrollBack,
         Self::NowPlaying,
         Self::Queue,
+        Self::Lyrics,
         Self::PlayPause,
         Self::Next,
         Self::Previous,
@@ -226,6 +233,8 @@ impl Command {
         Self::OpenRadio,
         Self::OpenSearch,
         Self::OpenSettings,
+        Self::OpenApps,
+        Self::MarkProblem,
         Self::Nothing,
     ];
 
@@ -240,6 +249,7 @@ impl Command {
             Self::ScrollBack => "Scroll Up",
             Self::NowPlaying => "Now Playing",
             Self::Queue => "Up Next",
+            Self::Lyrics => "Lyrics",
             Self::PlayPause => "Play/Pause",
             Self::Next => "Next",
             Self::Previous => "Previous",
@@ -266,6 +276,8 @@ impl Command {
             Self::OpenRadio => "Open Radio",
             Self::OpenSearch => "Open Search",
             Self::OpenSettings => "Open Settings",
+            Self::OpenApps => "App Drawer",
+            Self::MarkProblem => "Mark a Problem",
             Self::RebornDefault => "Reborn Default",
         }
     }
@@ -282,6 +294,7 @@ impl Command {
             Self::ScrollBack => "scroll_back",
             Self::NowPlaying => "now_playing",
             Self::Queue => "queue",
+            Self::Lyrics => "lyrics",
             Self::PlayPause => "play_pause",
             Self::Next => "next",
             Self::Previous => "previous",
@@ -308,6 +321,8 @@ impl Command {
             Self::OpenRadio => "open_radio",
             Self::OpenSearch => "open_search",
             Self::OpenSettings => "open_settings",
+            Self::OpenApps => "open_apps",
+            Self::MarkProblem => "mark_problem",
             Self::RebornDefault => "reborn_default",
         }
     }
@@ -320,35 +335,36 @@ impl Command {
     /// One line on what it does, under the picker.
     pub fn hint(self) -> &'static str {
         match self {
-            Self::Nothing => "The button rests: safe in a pocket.",
-            Self::Select => "Picks the row in focus.",
-            Self::Back => "One page back.",
-            Self::Home => "Straight to Home.",
-            Self::Options => "The options of the row or the song.",
+            Self::Nothing => "No action. Useful in a pocket.",
+            Self::Select => "Select the highlighted item.",
+            Self::Back => "Go back one page.",
+            Self::Home => "Go to Home. On Home, open the app drawer.",
+            Self::Options => "Show options for the selected item or song.",
             Self::ScrollForward | Self::ScrollBack => {
                 concat!(
-                    "One row at a time; held, it keeps going. ",
-                    "On Now Playing the wheel scrubs through the song."
+                    "Move one row. Hold to keep scrolling. ",
+                    "On Now Playing, the wheel scrubs through the song."
                 )
             }
             Self::NowPlaying => "Opens Now Playing.",
             Self::Queue => "Opens Up Next.",
+            Self::Lyrics => "Opens the lyrics of the song playing.",
             Self::PlayPause => "Plays or pauses.",
             Self::Next | Self::Previous => "The next or previous song, chapter, station or film.",
             Self::NextChapter | Self::PreviousChapter => {
-                "In a book one chapter, however long; otherwise the next or previous song."
+                "Skip a chapter in a book or a track in music."
             }
-            Self::SeekForward | Self::SeekBack => "Moves through the song; held, it keeps going.",
-            Self::Scrub => "On Now Playing, turn the wheel to pick a time; Select goes there.",
+            Self::SeekForward | Self::SeekBack => "Seek through the song. Hold to keep going.",
+            Self::Scrub => {
+                "On Now Playing, turn the wheel to a time and press Select to jump there."
+            }
             Self::Stop => "Stops the music.",
             Self::Shuffle => "Shuffle on or off.",
-            Self::Repeat => "Off, all, this song: one step each time.",
-            Self::VolumeUp | Self::VolumeDown => "Louder or softer; held, it keeps going.",
-            Self::BrightnessUp | Self::BrightnessDown => {
-                "The screen's brightness, a step at a time."
-            }
-            Self::SleepTimer => "Off, 15, 30, 45, 60 minutes: one step each time.",
-            Self::ScreenOff => "Turns the screen off; the music plays on.",
+            Self::Repeat => "Cycle through Off, All and This Song.",
+            Self::VolumeUp | Self::VolumeDown => "Adjust the volume. Hold to keep adjusting.",
+            Self::BrightnessUp | Self::BrightnessDown => "Adjust brightness one step at a time.",
+            Self::SleepTimer => "Cycle through Off, 15, 30, 45 and 60 minutes.",
+            Self::ScreenOff => "Turn off the screen and keep playing music.",
             Self::Wifi | Self::Bluetooth => "Turns the radio on or off.",
             Self::OpenMusic
             | Self::OpenAudiobooks
@@ -357,6 +373,10 @@ impl Command {
             | Self::OpenRadio
             | Self::OpenSearch
             | Self::OpenSettings => "Opens that place from anywhere.",
+            Self::OpenApps => "Opens your apps from anywhere.",
+            Self::MarkProblem => {
+                "Notes the time when something goes wrong. Then send a report from Error Reports."
+            }
             Self::RebornDefault => "The buttons as Reborn made them.",
         }
     }
@@ -393,6 +413,7 @@ impl Command {
                 | Self::VolumeUp
                 | Self::VolumeDown
                 | Self::SleepTimer
+                | Self::MarkProblem
         )
     }
 
@@ -537,13 +558,13 @@ pub enum Problem {
 
 impl Problem {
     pub fn message(self) -> String {
-        const NO_SELECT: &str = "Nothing selects in the menus. Give Select to a button.";
-        const NO_BACK: &str = "Nothing goes back in the menus. Give Back to a button.";
+        const NO_SELECT: &str = "Assign Select to a button so you can open menu items.";
+        const NO_BACK: &str = "Assign Back to a button so you can leave menus.";
         const NO_SCROLL: &str = concat!(
-            "The menus can't scroll both ways. ",
-            "Give Scroll Up and Scroll Down to the wheel or buttons."
+            "Menus need scrolling in both directions. ",
+            "Assign Scroll Up and Scroll Down to the wheel or buttons."
         );
-        const NO_WAY_OUT: &str = "Nothing leaves Now Playing. Give Back or Home to a button there.";
+        const NO_WAY_OUT: &str = "Assign Back or Home so you can leave Now Playing.";
         match self {
             Self::Missing(Command::Select) => NO_SELECT.into(),
             Self::Missing(Command::Back) => NO_BACK.into(),
@@ -707,7 +728,7 @@ pub fn built_in() -> Vec<(&'static str, &'static str, &'static str, Layout)> {
         (
             "pocket",
             "Pocket",
-            "With the screen off only Play/Pause and the volume buttons work.",
+            "Only Play/Pause and volume work when the screen is off.",
             with(&[
                 (ScreenOff, Previous, Press, C::Nothing),
                 (ScreenOff, Previous, Hold, C::Nothing),
@@ -718,7 +739,7 @@ pub fn built_in() -> Vec<(&'static str, &'static str, &'static str, Layout)> {
         (
             "wheel_seeks",
             "Wheel Seeks",
-            "On Now Playing the wheel moves through the song; the side buttons set the volume.",
+            "In Now Playing, use the wheel to seek and the side buttons for volume.",
             with(&[
                 (NowPlaying, WheelForward, Press, C::SeekForward),
                 (NowPlaying, WheelBack, Press, C::SeekBack),

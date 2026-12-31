@@ -1,0 +1,88 @@
+y2reborn-apps/1 apps-2026-a 490aef74382f555689495d676dfcb83c9d42aa79962b0510c45e5b0e75bbd19a58f96577eb9eb928d99f9e7ee754169ac589fff5348426dac83a4ed315f4fd07
+{
+ "schema": 1,
+ "serial": 1798641869,
+ "apps": [
+  {
+   "id": "cartridge",
+   "revision": 2,
+   "added": "2026-12-29",
+   "updated": "2026-12-30",
+   "package": "cartridge/2-app-9e4cb14c.tar.gz",
+   "sha256": "9e4cb14c9e9af6217de10c1a06ccb52bb08d2672e784bd2506a11ae412e72786",
+   "size": 363596,
+   "unpacked": 832048,
+   "zip": "cartridge/2-app-09ca88dc.zip",
+   "pictures": [
+    "cartridge/2-1-controls-1bcbd874.webp",
+    "cartridge/2-2-try-a-button-a8ace771.webp",
+    "cartridge/2-3-your-games-6a32e9e0.webp"
+   ],
+   "name": "Cartridge",
+   "author": "SchulzCode",
+   "description": "Plays your own Game Boy (Color) games; none included. Wheel edges: move. Centre: A. Volume +: B. Volume –: Start, hold for Select. Hold Power: menu and exit.",
+   "version": "2",
+   "license": "GPL-2.0-only",
+   "api": 4,
+   "permissions": [
+    "files",
+    "sound"
+   ],
+   "repository": "https://github.com/SchulzCode/Y2Reborn",
+   "commit": ""
+  },
+  {
+   "id": "frike-snake",
+   "revision": 1,
+   "added": "2026-12-29",
+   "updated": "2026-12-29",
+   "package": "frike-snake/1-app-6fe74609.tar.gz",
+   "sha256": "6fe74609b3b7158fc78db11f1cafbed2553427cd8f2e8b18d094459b30a41f8e",
+   "size": 87829,
+   "unpacked": 164456,
+   "zip": "frike-snake/1-app-85c9f0ce.zip",
+   "pictures": [
+    "frike-snake/1-01-title-c76917bc.webp",
+    "frike-snake/1-02-play-7f992b73.webp"
+   ],
+   "name": "Snake",
+   "author": "frike",
+   "description": "Eat fruit, wrap around the edges and steer through six gardens. Game by A.Smalko.",
+   "version": "1.1",
+   "license": "MIT",
+   "api": 2,
+   "permissions": [],
+   "repository": "https://github.com/frike/y2-apps",
+   "commit": "9329a38832eeacdff2a4ceaae8b760aff8b45a7f"
+  },
+  {
+   "id": "pinwork",
+   "revision": 2,
+   "added": "2026-12-29",
+   "updated": "2026-12-29",
+   "package": "pinwork/2-app-b6b2c315.tar.gz",
+   "sha256": "b6b2c315e774c54cfc03c85c970fc0667d852961e99b5d2e1675548f54bcd19b",
+   "size": 91481,
+   "unpacked": 352621,
+   "zip": "pinwork/2-app-4c149891.zip",
+   "pictures": [
+    "pinwork/2-1-bench-7e077746.webp",
+    "pinwork/2-2-repaired-36b8fddd.webp",
+    "pinwork/2-3-humming-0d818482.webp",
+    "pinwork/2-4-shelf-6fc81863.webp"
+   ],
+   "name": "Pinwork",
+   "author": "SchulzCode",
+   "description": "Repair music boxes: turn the rings with the wheel until the voices of the tune fit together again.",
+   "version": "2",
+   "license": "MIT",
+   "api": 2,
+   "permissions": [
+    "sound"
+   ],
+   "repository": "https://github.com/SchulzCode/Y2Reborn",
+   "commit": ""
+  }
+ ],
+ "withdrawn": []
+}

@@ -881,13 +881,32 @@ pub fn scroll_rail(
     visible: usize,
     accent: u32,
 ) {
+    scroll_rail_at(
+        c,
+        WIDTH - 14.,
+        [top, height],
+        position,
+        (count, visible),
+        accent,
+    );
+}
+
+/// The rail of a list that ends at `x`.
+pub fn scroll_rail_at(
+    c: &mut Canvas,
+    x: f32,
+    [top, height]: [f32; 2],
+    position: usize,
+    (count, visible): (usize, usize),
+    accent: u32,
+) {
     if count <= visible {
         return;
     }
     let thumb = (height * visible as f32 / count as f32).clamp(18., height);
     let y = top + (height - thumb) * position as f32 / (count - visible).max(1) as f32;
-    c.rrect(WIDTH - 14., top, 2., height, 1., color::TRACK);
-    c.rrect(WIDTH - 14., y.round(), 2., thumb.round(), 1., accent);
+    c.rrect(x, top, 2., height, 1., color::TRACK);
+    c.rrect(x, y.round(), 2., thumb.round(), 1., accent);
 }
 
 /// The red of a live broadcast (the LIVE badge).
@@ -1021,7 +1040,7 @@ pub fn count(n: usize, one: &str, many: &str) -> String {
     }
 }
 
-/// Settings → Library's line on what the last scan left out: files of types Reborn cannot play
+/// Settings → Music & Storage's line on what the last scan left out: files of types Reborn cannot play
 /// (`unplayable_note`) and files it could not read (Y2Linux #84: a 118-hour audiobook in one file
 /// is too long to open, and it vanished without a word).
 pub(crate) fn left_out_note(scan: &reborn_core::ScanSummary) -> Option<String> {
@@ -1048,7 +1067,7 @@ pub(crate) fn left_out_note(scan: &reborn_core::ScanSummary) -> Option<String> {
     }
 }
 
-/// Settings → Library's line on audio the scan left out (Y2Reborn #104): "43 files can't be
+/// Settings → Music & Storage's line on audio the scan left out (Y2Reborn #104): "43 files can't be
 /// played here (WMA, DSD), so they aren't in your library." The three commonest types, by count.
 pub(crate) fn unplayable_note(counts: &std::collections::BTreeMap<String, u64>) -> Option<String> {
     let mut kinds: Vec<(u64, String)> = vec![];

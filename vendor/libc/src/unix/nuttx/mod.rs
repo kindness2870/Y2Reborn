@@ -1,6 +1,16 @@
+///! Definitions for Apache NuttX RTOS.
+///!
+///! Following definitions are based on NuttX 13.0.0.
+///! See https://github.com/apache/nuttx/tree/releases/13.0 for more details.
 use crate::prelude::*;
-use crate::{in6_addr, in_addr_t, timespec, DIR};
+use crate::{
+    in6_addr,
+    in_addr_t,
+    timespec,
+    DIR,
+};
 
+pub type pid_t = c_int;
 pub type nlink_t = u16;
 pub type ino_t = u16;
 pub type blkcnt_t = u64;
@@ -19,15 +29,24 @@ pub type pthread_rwlockattr_t = i32;
 pub type pthread_t = i32;
 pub type rlim_t = i64;
 pub type sa_family_t = u16;
-pub type socklen_t = u32;
+pub type socklen_t = c_uint;
 pub type speed_t = usize;
 pub type suseconds_t = i32;
 pub type tcflag_t = u32;
-pub type clockid_t = i32;
+pub type clockid_t = c_int;
 pub type time_t = i64;
-pub type wchar_t = i32;
+pub type pollevent_t = u32;
+
+cfg_if! {
+    if #[cfg(any(target_arch = "riscv32", target_arch = "riscv64"))] {
+        pub type wchar_t = c_int;
+    } else if #[cfg(any(target_arch = "arm", target_arch = "aarch64"))] {
+        pub type wchar_t = c_uint;
+    }
+}
 
 s! {
+    // sys/stat.h
     pub struct stat {
         pub st_dev: dev_t,
         pub st_ino: ino_t,
@@ -42,14 +61,26 @@ s! {
         pub st_ctim: timespec,
         pub st_blksize: blksize_t,
         pub st_blocks: i64,
-        __reserved: [usize; __DEFAULT_RESERVED_SIZE__],
+        __reserved: Padding<[usize; __DEFAULT_RESERVED_SIZE__]>,
     }
 
+    // sys/socket.h
     pub struct sockaddr {
         pub sa_family: sa_family_t,
         pub sa_data: [u8; 14],
     }
 
+    pub struct msghdr {
+        pub msg_name: *mut c_void,
+        pub msg_namelen: socklen_t,
+        pub msg_iov: *mut crate::iovec,
+        pub msg_iovlen: c_ulong,
+        pub msg_control: *mut c_void,
+        pub msg_controllen: c_ulong,
+        pub msg_flags: c_int,
+    }
+
+    // pwd.h
     pub struct passwd {
         pub pw_name: *const c_char,
         pub pw_passwd: *const c_char,
@@ -58,7 +89,7 @@ s! {
         pub pw_gecos: *const c_char,
         pub pw_dir: *const c_char,
         pub pw_shell: *const c_char,
-        __reserved: [usize; __DEFAULT_RESERVED_SIZE__],
+        __reserved: Padding<[usize; __DEFAULT_RESERVED_SIZE__]>,
     }
 
     pub struct sem_t {
@@ -113,7 +144,7 @@ s! {
         pub int_p_cs_precedes: i8,
         pub int_p_sep_by_space: i8,
         pub int_p_sign_posn: i8,
-        __reserved: [usize; __DEFAULT_RESERVED_SIZE__],
+        __reserved: Padding<[usize; __DEFAULT_RESERVED_SIZE__]>,
     }
 
     pub struct tm {
@@ -128,7 +159,7 @@ s! {
         pub tm_isdst: i32,
         pub tm_gmtoff: isize,
         pub tm_zone: *const c_char,
-        __reserved: [usize; __DEFAULT_RESERVED_SIZE__],
+        __reserved: Padding<[usize; __DEFAULT_RESERVED_SIZE__]>,
     }
 
     pub struct addrinfo {
@@ -140,7 +171,7 @@ s! {
         pub ai_addr: *mut sockaddr,
         pub ai_canonname: *mut c_char,
         pub ai_next: *mut addrinfo,
-        __reserved: [usize; __DEFAULT_RESERVED_SIZE__],
+        __reserved: Padding<[usize; __DEFAULT_RESERVED_SIZE__]>,
     }
 
     pub struct pthread_rwlock_t {
@@ -159,7 +190,7 @@ s! {
         pub f_fsid: usize,
         pub f_flag: usize,
         pub f_namemax: usize,
-        __reserved: [usize; __DEFAULT_RESERVED_SIZE__],
+        __reserved: Padding<[usize; __DEFAULT_RESERVED_SIZE__]>,
     }
 
     pub struct dirent {
@@ -180,7 +211,7 @@ s! {
         pub sa_mask: sigset_t,
         pub sa_flags: i32,
         pub sa_user: usize,
-        __reserved: [usize; __DEFAULT_RESERVED_SIZE__],
+        __reserved: Padding<[usize; __DEFAULT_RESERVED_SIZE__]>,
     }
 
     pub struct termios {
@@ -190,9 +221,10 @@ s! {
         pub c_lflag: tcflag_t,
         pub c_cc: [cc_t; 12],
         pub c_speed: speed_t,
-        __reserved: [usize; __DEFAULT_RESERVED_SIZE__],
+        __reserved: Padding<[usize; __DEFAULT_RESERVED_SIZE__]>,
     }
 
+    // netinet/in.h
     pub struct in_addr {
         pub s_addr: in_addr_t,
     }
@@ -227,14 +259,32 @@ s! {
         pub imr_interface: in_addr,
     }
 
+    pub struct ip_mreqn {
+        pub imr_multiaddr: in_addr,
+        pub imr_address: in_addr,
+        pub imr_ifindex: c_uint,
+    }
+
     pub struct ipv6_mreq {
         pub ipv6mr_multiaddr: in6_addr,
         pub ipv6mr_interface: u32,
     }
 
-    pub struct timeval {
-        pub tv_sec: time_t,
-        pub tv_usec: suseconds_t,
+    pub struct ip_mreq_source {
+        pub imr_multiaddr: in_addr,
+        pub imr_interface: in_addr,
+        pub imr_sourceaddr: in_addr,
+    }
+
+    pub struct pollfd {
+        pub fd: c_int,
+        pub events: pollevent_t,
+        pub revents: pollevent_t,
+
+        // Used internally by NuttX
+        pub arg: *const c_void,
+        pub cb: *const c_void,
+        pub r#priv: *const c_void,
     }
 }
 
@@ -257,14 +307,14 @@ const __DEFAULT_RESERVED_SIZE__: usize = 2;
 
 const __SOCKADDR_STORAGE_SIZE__: usize = 36;
 const __PTHREAD_ATTR_SIZE__: usize = 5;
-const __PTHREAD_MUTEX_SIZE__: usize = 9;
-const __PTHREAD_COND_SIZE__: usize = 7;
+const __PTHREAD_MUTEX_SIZE__: usize = 13; // Assumes CONFIG_LIBC_MUTEX_BACKTRACE=0
+const __PTHREAD_COND_SIZE__: usize = 12;
 const __PTHREAD_CONDATTR_SIZE__: usize = 5;
-const __PTHREAD_RWLOCK_SIZE__: usize = 17;
-const __SEM_SIZE__: usize = 6;
+const __PTHREAD_RWLOCK_SIZE__: usize = 28;
+const __SEM_SIZE__: usize = 10;
 const __NAME_MAX__: usize = 64;
 const __FDSET_SIZE__: usize = 10;
-const __SIGSET_SIZE__: usize = 8;
+const __SIGSET_SIZE__: usize = 2;
 
 pub const PTHREAD_COND_INITIALIZER: pthread_cond_t = pthread_cond_t {
     __val: [0; __PTHREAD_COND_SIZE__],
@@ -427,29 +477,33 @@ pub const ENOSHARE: i32 = 139;
 pub const ECASECLASH: i32 = 140;
 
 // fcntl.h
+// fcntl() commands
 pub const FIOCLEX: i32 = 0x30b;
-pub const F_SETFL: i32 = 0x9;
 pub const F_DUPFD_CLOEXEC: i32 = 0x12;
 pub const F_GETFD: i32 = 0x1;
 pub const F_GETFL: i32 = 0x2;
-pub const O_RDONLY: i32 = 0x1;
-pub const O_WRONLY: i32 = 0x2;
-pub const O_RDWR: i32 = 0x3;
-pub const O_CREAT: i32 = 0x4;
-pub const O_EXCL: i32 = 0x8;
-pub const O_NOCTTY: i32 = 0x0;
-pub const O_TRUNC: i32 = 0x20;
-pub const O_APPEND: i32 = 0x10;
-pub const O_NONBLOCK: i32 = 0x40;
-pub const O_DSYNC: i32 = 0x80;
-pub const O_DIRECT: i32 = 0x200;
-pub const O_LARGEFILE: i32 = 0x2000;
-pub const O_DIRECTORY: i32 = 0x800;
-pub const O_NOFOLLOW: i32 = 0x1000;
+pub const F_SETFD: i32 = 8;
+pub const F_SETFL: i32 = 9;
+// open flag settings for open() (and related APIs)
+pub const O_RDONLY: i32 = 0x0;
+pub const O_WRONLY: i32 = 0x1;
+pub const O_RDWR: i32 = 0x2;
+pub const O_CREAT: i32 = 0x40;
+pub const O_EXCL: i32 = 0x80;
+pub const O_NOCTTY: i32 = 0x100;
+pub const O_TRUNC: i32 = 0x200;
+pub const O_APPEND: i32 = 0x400;
+pub const O_NONBLOCK: i32 = 0x800;
+pub const O_DSYNC: i32 = 0x1000;
+pub const O_DIRECT: i32 = 0x4000;
+pub const O_LARGEFILE: i32 = 0x8000;
+pub const O_DIRECTORY: i32 = 0x10000;
+pub const O_NOFOLLOW: i32 = 0x20000;
 pub const O_NOATIME: i32 = 0x40000;
-pub const O_CLOEXEC: i32 = 0x400;
-pub const O_ACCMODE: i32 = 0x0003;
+pub const O_CLOEXEC: i32 = 0x80000;
+pub const O_ACCMODE: i32 = 0x3;
 pub const AT_FDCWD: i32 = -100;
+pub const AT_SYMLINK_NOFOLLOW: i32 = 0x100;
 pub const AT_REMOVEDIR: i32 = 0x200;
 
 // sys/types.h
@@ -476,45 +530,87 @@ pub const S_IROTH: u32 = 0x004;
 pub const S_IWOTH: u32 = 0x002;
 pub const S_IXOTH: u32 = 0x001;
 
+// termios.h
+pub const ICANON: tcflag_t = 1 << 1;
+pub const ECHO: tcflag_t = 1 << 3;
+pub const TCSANOW: c_int = 0;
+
 // sys/poll.h
-pub const POLLIN: i16 = 0x01;
-pub const POLLOUT: i16 = 0x04;
-pub const POLLHUP: i16 = 0x10;
-pub const POLLERR: i16 = 0x08;
-pub const POLLNVAL: i16 = 0x20;
+pub const POLLIN: pollevent_t = 0x01;
+pub const POLLRDNORM: pollevent_t = 0x01;
+pub const POLLRDBAND: pollevent_t = 0x01;
+pub const POLLPRI: pollevent_t = 0x02;
+pub const POLLOUT: pollevent_t = 0x04;
+pub const POLLWRNORM: pollevent_t = 0x04;
+pub const POLLWRBAND: pollevent_t = 0x04;
+pub const POLLHUP: pollevent_t = 0x10;
+pub const POLLRDHUP: pollevent_t = 0x10;
+pub const POLLERR: pollevent_t = 0x08;
+pub const POLLNVAL: pollevent_t = 0x20;
 
 // sys/socket.h
+// Supported Protocol Families
+pub const AF_UNSPEC: i32 = 0;
 pub const AF_UNIX: i32 = 1;
-pub const SOCK_DGRAM: i32 = 2;
-pub const SOCK_STREAM: i32 = 1;
 pub const AF_INET: i32 = 2;
 pub const AF_INET6: i32 = 10;
-pub const MSG_PEEK: i32 = 0x02;
+// The socket created by socket() has the indicated type, which specifies
+// the communication semantics.
+pub const SOCK_STREAM: i32 = 1;
+pub const SOCK_DGRAM: i32 = 2;
+pub const SOCK_RAW: i32 = 3;
+pub const SOCK_RDM: i32 = 4;
+pub const SOCK_SEQPACKET: i32 = 5;
+pub const SOCK_CLOEXEC: i32 = 0o02000000;
+pub const SOCK_NONBLOCK: i32 = 0o00004000;
+// Bits in the FLAGS argument to `send', `recv', et al. These are the bits
+// recognized by Linux, not all are supported by NuttX.
+pub const MSG_OOB: i32 = 0x000001;
+pub const MSG_PEEK: i32 = 0x000002;
+pub const MSG_TRUNC: i32 = 0x000020;
+pub const MSG_EOR: i32 = 0x000080;
+// Protocol levels supported by get/setsockopt():
 pub const SOL_SOCKET: i32 = 1;
-pub const SHUT_WR: i32 = 2;
-pub const SHUT_RD: i32 = 1;
-pub const SHUT_RDWR: i32 = 3;
-pub const SO_ERROR: i32 = 4;
-pub const SO_REUSEADDR: i32 = 11;
-pub const SOMAXCONN: i32 = 8;
-pub const SO_LINGER: i32 = 6;
-pub const SO_RCVTIMEO: i32 = 0xa;
-pub const SO_SNDTIMEO: i32 = 0xe;
+// Socket-level options
 pub const SO_BROADCAST: i32 = 1;
+pub const SO_ERROR: i32 = 4;
+pub const SO_KEEPALIVE: i32 = 5;
+pub const SO_LINGER: i32 = 6;
+pub const SO_OOBINLINE: i32 = 7;
+pub const SO_RCVBUF: i32 = 8;
+pub const SO_RCVTIMEO: i32 = 10;
+pub const SO_REUSEADDR: i32 = 11;
+pub const SO_SNDBUF: i32 = 12;
+pub const SO_SNDTIMEO: i32 = 14;
+pub const SO_TYPE: i32 = 15;
+// Protocol-level socket options may begin with this value
+pub const __SO_PROTOCOL: i32 = 16;
+// Values for the 'how' argument of shutdown()
+pub const SHUT_RD: i32 = 1;
+pub const SHUT_WR: i32 = 2;
+pub const SHUT_RDWR: i32 = 3;
+// The maximum backlog queue length
+pub const SOMAXCONN: i32 = 8;
 
 // netinet/tcp.h
-pub const TCP_NODELAY: i32 = 0x10;
+pub const TCP_NODELAY: i32 = __SO_PROTOCOL + 0;
+pub const TCP_KEEPIDLE: i32 = __SO_PROTOCOL + 1;
+pub const TCP_KEEPINTVL: i32 = __SO_PROTOCOL + 2;
+pub const TCP_KEEPCNT: i32 = __SO_PROTOCOL + 3;
+pub const TCP_MAXSEG: i32 = __SO_PROTOCOL + 4;
 
 // nuttx/fs/ioctl.h
 pub const FIONBIO: i32 = 0x30a;
 
 // unistd.h
-pub const STDIN_FILENO: i32 = 0;
-pub const STDOUT_FILENO: i32 = 1;
-pub const STDERR_FILENO: i32 = 2;
 pub const _SC_PAGESIZE: i32 = 0x36;
 pub const _SC_THREAD_STACK_MIN: i32 = 0x58;
 pub const _SC_GETPW_R_SIZE_MAX: i32 = 0x25;
+pub const _SC_HOST_NAME_MAX: i32 = 0x26;
+
+// sys/eventfd.h
+pub const EFD_NONBLOCK: i32 = O_NONBLOCK;
+pub const EFD_CLOEXEC: i32 = O_CLOEXEC;
 
 // signal.h
 pub const SIGHUP: c_int = 1;
@@ -523,7 +619,6 @@ pub const SIGQUIT: c_int = 3;
 pub const SIGILL: c_int = 4;
 pub const SIGTRAP: c_int = 5;
 pub const SIGABRT: c_int = 6;
-pub const SIGIOT: c_int = 6;
 pub const SIGBUS: c_int = 7;
 pub const SIGFPE: c_int = 8;
 pub const SIGKILL: c_int = 9;
@@ -555,15 +650,25 @@ pub const SIGSYS: c_int = 31;
 pub const PTHREAD_MUTEX_NORMAL: i32 = 0;
 
 // netinet/in.h
-pub const IP_TTL: i32 = 0x1e;
-pub const IPV6_V6ONLY: i32 = 0x17;
-pub const IPV6_JOIN_GROUP: i32 = 0x11;
-pub const IPV6_LEAVE_GROUP: i32 = 0x12;
-pub const IP_MULTICAST_LOOP: i32 = 0x13;
-pub const IPV6_MULTICAST_LOOP: i32 = 0x15;
-pub const IP_MULTICAST_TTL: i32 = 0x12;
-pub const IP_ADD_MEMBERSHIP: i32 = 0x14;
-pub const IP_DROP_MEMBERSHIP: i32 = 0x15;
+// SOL_IP protocol-level socket options.
+pub const IP_MULTICAST_IF: i32 = __SO_PROTOCOL + 1;
+pub const IP_MULTICAST_TTL: i32 = __SO_PROTOCOL + 2;
+pub const IP_MULTICAST_LOOP: i32 = __SO_PROTOCOL + 3;
+pub const IP_ADD_MEMBERSHIP: i32 = __SO_PROTOCOL + 4;
+pub const IP_DROP_MEMBERSHIP: i32 = __SO_PROTOCOL + 5;
+pub const IP_ADD_SOURCE_MEMBERSHIP: i32 = __SO_PROTOCOL + 8;
+pub const IP_DROP_SOURCE_MEMBERSHIP: i32 = __SO_PROTOCOL + 9;
+pub const IP_TOS: i32 = __SO_PROTOCOL + 13;
+pub const IP_TTL: i32 = __SO_PROTOCOL + 14;
+// SOL_IPV6 protocol-level socket options.
+pub const IPV6_JOIN_GROUP: i32 = __SO_PROTOCOL + 1;
+pub const IPV6_LEAVE_GROUP: i32 = __SO_PROTOCOL + 2;
+pub const IPV6_MULTICAST_HOPS: i32 = __SO_PROTOCOL + 3;
+pub const IPV6_MULTICAST_IF: i32 = __SO_PROTOCOL + 4;
+pub const IPV6_MULTICAST_LOOP: i32 = __SO_PROTOCOL + 5;
+pub const IPV6_UNICAST_HOPS: i32 = __SO_PROTOCOL + 6;
+pub const IPV6_V6ONLY: i32 = __SO_PROTOCOL + 7;
+pub const IPV6_RECVHOPLIMIT: i32 = __SO_PROTOCOL + 11;
 
 extern "C" {
     pub fn __errno() -> *mut c_int;
@@ -594,4 +699,23 @@ extern "C" {
     pub fn getrandom(buf: *mut c_void, buflen: usize, flags: u32) -> isize;
     pub fn arc4random() -> u32;
     pub fn arc4random_buf(bytes: *mut c_void, nbytes: usize);
+    // string.h
+    pub fn strerror_r(errnum: c_int, buf: *mut c_char, buflen: size_t) -> c_int;
+    // sys/socket.h
+    pub fn accept4(
+        sockfd: c_int,
+        addr: *mut sockaddr,
+        addrlen: *mut socklen_t,
+        flags: c_int,
+    ) -> c_int;
+    pub fn recvmsg(sockfd: c_int, msg: *mut msghdr, flags: c_int) -> ssize_t;
+    pub fn sendmsg(sockfd: c_int, msg: *const msghdr, flags: c_int) -> ssize_t;
+    // sys/eventfd.h
+    pub fn eventfd(count: c_uint, flags: c_int) -> c_int;
+    // unistd.h
+    pub fn pipe2(fds: *mut c_int, flags: c_int) -> c_int;
+
+    pub fn sem_init(sem: *mut sem_t, pshared: c_int, value: c_uint) -> c_int;
+    pub fn sem_destroy(sem: *mut sem_t) -> c_int;
+    pub fn sem_getvalue(sem: *mut sem_t, sval: *mut c_int) -> c_int;
 }

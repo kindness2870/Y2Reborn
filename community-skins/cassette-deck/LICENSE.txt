@@ -1,0 +1,2 @@
+Cassette Deck skin and its generated images: CC0 / public domain.
+Fonts: IBM Plex Mono (Bold), Nothing You Could Do and Silkscreen, all under the SIL Open Font License 1.1; see the *-OFL.txt files in fonts/.

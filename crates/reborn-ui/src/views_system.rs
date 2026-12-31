@@ -19,7 +19,7 @@ pub fn installing(c: &mut Canvas) {
     c.text_center_tracked(
         240.,
         230. + Face::S10.mid_offset(),
-        "PREPARING TO INSTALL…",
+        "Preparing to install…",
         Face::S10,
         color::MUTED,
         1.6,
@@ -71,7 +71,7 @@ fn install_id(c: &mut Canvas, m: &AppModel, rows: &[crate::Item], interactive: b
     c.text_center(
         WIDTH / 2.,
         y + 130. + Face::R15.mid_offset(),
-        "Give this ID when you report a problem.",
+        "Include this ID when reporting a problem.",
         Face::R15,
         color::MUTED,
     );

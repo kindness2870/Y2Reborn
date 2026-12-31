@@ -1,0 +1,61 @@
+name: 🧩 Submit an app
+description: Share your app in the app store. It is built from its source in your public repository.
+title: "App: "
+labels: [app]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        New here? [Every step, from the first line to the store](https://schulzcode.github.io/Y2Reborn/make/#app), and the [app guide](https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-GUIDE.md).
+
+        Please go through [What makes a good app](https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/APP-STANDARD.md): apps for everybody, easy to set up, with clean code.
+        Run `y2app check` first; it finds most of what would come back.
+        Your app is built from the source you name here, then a person reads its code. **Everything here is public**, also if the app isn't accepted.
+  - type: input
+    id: repository
+    attributes:
+      label: Repository
+      description: Public, on GitHub, GitLab or Codeberg.
+      placeholder: https://github.com/ann/chess
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit or tag
+      description: Empty for the newest.
+      placeholder: v1
+  - type: input
+    id: folder
+    attributes:
+      label: Folder
+      description: The folder with `manifest.json`, when it isn't the repository's top.
+  - type: dropdown
+    id: license
+    attributes:
+      label: Licence
+      description: What others may do with your app and its source.
+      options:
+        - MIT
+        - Apache 2.0
+        - BSD 3-Clause
+        - MPL 2.0
+        - GPL 2.0 or later
+        - GPL 3.0 or later
+        - 0BSD
+    validations:
+      required: true
+  - type: textarea
+    id: about
+    attributes:
+      label: What does it do, and why does it need its permissions?
+      description: With `network`, say which servers it talks to and what it sends there.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before you submit
+      options:
+        - label: I made this app or may share everything in it, and it has no copied logos, pictures or music.
+          required: true

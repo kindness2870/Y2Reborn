@@ -1,0 +1,139 @@
+# A skin submitted with the "Submit a skin" form becomes a pull request by itself (docs/SKIN-STORE.md).
+#
+# The zip comes from a stranger, so two jobs share the work:
+#   examine   opens it: checks the files, makes every picture and font anew, draws the skin with Reborn. Its token
+#             can only read this public repository, and it has no secret.
+#   propose   may write. It takes plain files with allowed names from `examine`, opens no picture or font, runs
+#             nothing from the skin, and opens the pull request or says in the issue what to fix.
+# Both run the scripts of main, never code from a submission. Text of the issue reaches them only as the event
+# file, never through an expression in a shell line.
+#
+# Needs once: Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+name: Skin submission
+
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: skin-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  examine:
+    # A skin's issue; a comment counts only from the person who submitted it, with a zip in it.
+    if: >-
+      github.repository == 'SchulzCode/Y2Reborn' && !github.event.issue.pull_request
+      && github.event.issue.state == 'open' && contains(github.event.issue.labels.*.name, 'skin')
+      && (github.event_name == 'issues'
+          || (github.event.comment.user.id == github.event.issue.user.id && contains(github.event.comment.body, '.zip')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: Y2Reborn
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: SchulzCode/Y2Linux
+          path: Y2Linux
+          sparse-checkout: tools/production
+          persist-credentials: false
+
+      - name: Packages
+        run: |
+          sudo apt-get update -qq
+          # The list of devenv/Dockerfile; dbus for the AVRCP test that registers on a private bus.
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential clang pkg-config nasm yasm python3 python3-pil python3-fonttools python3-cryptography zlib1g-dev dbus \
+            libdbus-1-dev libsqlite3-dev libasound2-dev libdrm-dev libgbm-dev libegl-dev libgles-dev \
+            libblkid-dev libmount-dev uuid-dev
+
+      # Reborn links FFmpeg, pinned in FFMPEG_VERSION (the archive's hash in Y2Linux's ffmpeg9.py). Built once
+      # as shared libraries without programs, as devenv/Dockerfile does, and cached by version.
+      - name: FFmpeg version
+        id: ffmpeg
+        run: echo "version=$(tr -d '[:space:]' < Y2Reborn/FFMPEG_VERSION)" >> "$GITHUB_OUTPUT"
+      - name: FFmpeg cache
+        id: ffmpeg-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/ffmpeg
+          key: ffmpeg-${{ steps.ffmpeg.outputs.version }}-${{ runner.os }}-ubuntu-24.04
+      - name: Build FFmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        env:
+          VERSION: ${{ steps.ffmpeg.outputs.version }}
+        run: |
+          sha=$(sed -n 's/^ARCHIVE_SHA256 = "\([0-9a-f]\{64\}\)"$/\1/p' Y2Linux/tools/production/ffmpeg9.py)
+          [ -n "$sha" ] || { echo 'no pinned FFmpeg hash in Y2Linux' >&2; exit 1; }
+          curl -sSfL --retry 3 -o /tmp/ffmpeg.tar.xz "https://ffmpeg.org/releases/ffmpeg-$VERSION.tar.xz"
+          echo "$sha  /tmp/ffmpeg.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/ffmpeg.tar.xz -C /tmp
+          cd "/tmp/ffmpeg-$VERSION"
+          ./configure --prefix="$HOME/ffmpeg" --enable-shared --disable-static --disable-programs \
+            --disable-doc --disable-network
+          make -j"$(nproc)"
+          make install
+      - name: FFmpeg environment
+        run: |
+          echo "PKG_CONFIG_PATH=$HOME/ffmpeg/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$HOME/ffmpeg/lib" >> "$GITHUB_ENV"
+
+      - name: Rust toolchain
+        working-directory: Y2Reborn
+        run: rustup toolchain install   # the pinned one of rust-toolchain.toml, with rustfmt and clippy
+      - name: Build cache
+        id: target-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: Y2Reborn/target
+          key: reborn-target-${{ runner.os }}-ubuntu-24.04-${{ hashFiles('Y2Reborn/Cargo.lock', 'Y2Reborn/rust-toolchain.toml', 'Y2Reborn/FFMPEG_VERSION') }}
+          restore-keys: reborn-target-${{ runner.os }}-ubuntu-24.04-
+
+      - name: Build the preview
+        working-directory: Y2Reborn
+        run: cargo build --offline --bin reborn-preview
+      - name: Examine the skin
+        working-directory: Y2Reborn
+        env:
+          REBORN_SKINS_IN_CI: '1'
+        run: /usr/bin/python3 tools/skins/skins.py examine "$RUNNER_TEMP/result"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result
+          path: ${{ runner.temp }}/result
+          retention-days: 5
+
+  propose:
+    needs: examine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: result
+          path: ${{ runner.temp }}/result
+      - name: Open the pull request, or say what to fix
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends python3-cryptography python3-pil
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          /usr/bin/python3 tools/skins/skins.py propose "$RUNNER_TEMP/result"

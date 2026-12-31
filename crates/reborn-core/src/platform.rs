@@ -486,6 +486,11 @@ pub enum HealthLevel {
     Failed,
 }
 
+/// Keep network errors consistent in Wi-Fi settings and service notifications.
+pub const WIFI_DNS_HINT: &str = "Wi-Fi connected. Check your network's DNS settings.";
+pub const WIFI_ADDRESS_HINT: &str =
+    "Connected to Wi-Fi, but the network didn't assign an IP address.";
+
 /// Normal-user Wi-Fi problems; supplicant states never leave the platform crate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WifiProblem {
@@ -623,6 +628,8 @@ pub struct PlatformSnapshot {
     /// Opt-in error reports (`y2-platform report status`); None on a platform
     /// without them.
     pub reports: Option<ReportState>,
+    /// The other programs of the player; None on a platform without them.
+    pub apps: Option<crate::apps::Apps>,
 }
 impl PlatformSnapshot {
     pub fn enabled(&self, capability: &str) -> bool {
@@ -820,13 +827,15 @@ mod tests {
     }
 }
 
-/// Opt-in error reports (Y2Linux docs/planning/ERROR-REPORTS-PLAN.md).
+/// Opt-in error reports (Y2Linux docs/design/error-reports.md).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReportState {
     /// None: the owner has not been asked yet.
     pub enabled: Option<bool>,
     /// Random, made on the player; links reports from one player.
     pub install_id: Option<String>,
+    /// The weekly health summary: its own yes (docs/ERROR-REPORTS.md in Y2Linux).
+    pub weekly: bool,
     /// Reports waiting to be sent.
     pub queued: usize,
     pub last: Option<ReportLast>,
@@ -835,6 +844,17 @@ pub struct ReportState {
     pub upload: bool,
     /// Storage a report can be saved to now (mounted writable).
     pub destinations: Vec<ReportDestination>,
+}
+impl ReportLast {
+    /// The report's code as shown, to paste into an issue: the first eight characters of its ID,
+    /// which also start its name in the maintainer's list.
+    pub fn code(&self) -> String {
+        self.report_id
+            .chars()
+            .take(8)
+            .collect::<String>()
+            .to_uppercase()
+    }
 }
 impl ReportState {
     /// The install ID as shown: its first eight characters, upper case.
@@ -860,6 +880,55 @@ pub struct ReportLast {
     pub bytes: u64,
     /// Where a saved report went.
     pub destination: Option<ReportDestination>,
+}
+
+/// What the owner says went wrong, asked before *Send Report Now*: only a label, every report holds
+/// everything. The words of `report send --topic`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReportTopic {
+    Sound,
+    Display,
+    Battery,
+    Bluetooth,
+    Wifi,
+    Crash,
+    Other,
+}
+impl ReportTopic {
+    pub const ALL: [Self; 7] = [
+        Self::Sound,
+        Self::Display,
+        Self::Battery,
+        Self::Bluetooth,
+        Self::Wifi,
+        Self::Crash,
+        Self::Other,
+    ];
+    pub const fn argument(self) -> &'static str {
+        match self {
+            Self::Sound => "sound",
+            Self::Display => "display",
+            Self::Battery => "battery",
+            Self::Bluetooth => "bluetooth",
+            Self::Wifi => "wifi",
+            Self::Crash => "crash",
+            Self::Other => "other",
+        }
+    }
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Sound => "Sound",
+            Self::Display => "Screen",
+            Self::Battery => "Battery or Sleep",
+            Self::Bluetooth => "Bluetooth",
+            Self::Wifi => "Wi-Fi",
+            Self::Crash => "Crash or Restart",
+            Self::Other => "Something Else",
+        }
+    }
+    pub fn from_argument(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.argument() == value)
+    }
 }
 
 /// Where *Save Report* writes the file (its Error Reports folder, seen over MTP).

@@ -1,0 +1,2 @@
+Chrome Jewel skin and its generated images: CC0 / public domain.
+Fonts: Tektur (Medium) and Red Hat Mono (Regular), both under the SIL Open Font License 1.1; see fonts/Tektur-OFL.txt and fonts/RedHatMono-OFL.txt.

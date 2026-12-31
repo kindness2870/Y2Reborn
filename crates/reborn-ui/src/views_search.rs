@@ -289,7 +289,7 @@ pub fn page(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactive
             150.,
             components::Mark::Icon(Icon::Search),
             "No Matches",
-            "Check the spelling, or type less of the name.",
+            "Check the spelling or try a shorter search.",
         );
     }
     // The rail follows the results' place on the page, not their count.

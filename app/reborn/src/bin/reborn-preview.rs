@@ -2,6 +2,8 @@
 //! Isolated host fixture renderer. This binary and its demonstration state are
 //! never installed by the production package. It uses the production UI and
 //! the production platform projection; only the input records are fixtures.
+use reborn_core::apps::{AppStore, Permission, StoreApp};
+use reborn_core::skin_store::{OwnSkin, SkinStore, StoreList, StoreSkin};
 use reborn_core::{
     platform::{BatteryState, ChargingState, LowBattery},
     Action, AppModel, AudioOutput, MediaSource, PlaybackState, Screen, Source, Track,
@@ -9,7 +11,10 @@ use reborn_core::{
 use reborn_platform::client;
 use reborn_ui::{BluetoothDeviceView, BluetoothView, NetworkView, Ui, WifiStatus, WifiView};
 use serde_json::{json, Value};
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 #[path = "preview/buttons.rs"]
 mod preview_buttons;
@@ -354,6 +359,72 @@ fn at(screen: Screen, filter: &str) -> AppModel {
 }
 
 /// `at` over `tracks` as the whole library, playing `current` (an index).
+/// For You as after some weeks, with suggestions from Last.fm.
+fn for_you(ui: &mut Ui, m: &mut AppModel) {
+    use reborn_core::recommend::{ForYou, Kind, MadeList, Phase, Suggestion, Wish};
+    let songs: Vec<i64> = m.library.tracks.iter().map(|t| t.id).collect();
+    let list = |key: &str, title: &str, about: &str, from: usize| MadeList {
+        key: key.into(),
+        title: title.into(),
+        about: about.into(),
+        songs: songs.iter().skip(from).copied().collect(),
+    };
+    let what = |kind, artist: &str, name: &str, why: &str| Suggestion {
+        kind,
+        artist: artist.into(),
+        name: name.into(),
+        why: format!("Because you like {why}."),
+        url: String::new(),
+    };
+    let album = what(
+        Kind::Album,
+        "Saltmarsh",
+        "The Long Shallows",
+        "Quiet Harbour",
+    );
+    ui.lastfm.available = true;
+    ui.lastfm.reads = true;
+    m.settings.outside_music = true;
+    m.for_you = std::sync::Arc::new(ForYou {
+        phase: Phase::Ready,
+        lists: vec![
+            list("mix1", "Daily Mix 1", "Northark, Quiet Harbour, Marlowe", 0),
+            list("mix2", "Daily Mix 2", "Verdant, Ines Calder, Lowlands", 6),
+            list("repeat", "On Repeat", "What you play most now", 2),
+            list(
+                "rediscover",
+                "Rediscover",
+                "Loved, but not heard for months",
+                4,
+            ),
+            list("new", "Not Played Yet", "Songs of yours to discover", 8),
+        ],
+        artists: vec![
+            what(Kind::Artist, "Saltmarsh", "", "Quiet Harbour and Lowlands"),
+            what(Kind::Artist, "The Paper Lanterns", "", "Ines Calder"),
+        ],
+        albums: vec![album.clone()],
+        songs: vec![what(
+            Kind::Song,
+            "The Paper Lanterns",
+            "Everything We Left Beside the River",
+            "“Paper Moons” and “Orbit”",
+        )],
+        wishes: vec![
+            Wish {
+                what: album,
+                arrived: false,
+            },
+            Wish {
+                what: what(Kind::Song, "Marlowe", "Amber", "Marlowe"),
+                arrived: true,
+            },
+        ],
+        plays: 1284,
+        ..ForYou::default()
+    });
+}
+
 fn library_at(screen: Screen, filter: &str, tracks: Vec<Track>, current: usize) -> AppModel {
     let mut m = at(screen, filter);
     m.replace_queue(tracks.clone(), current).unwrap();
@@ -378,6 +449,63 @@ fn ui_book_key(_ui: &Ui, tracks: &[Track], title: &str) -> String {
         .find(|b| b.title == title)
         .map(|b| b.key)
         .unwrap_or_default()
+}
+
+/// `books_at` with podcasts and films: a show with an episode in progress, a series of films in a
+/// folder, one half seen, one watched and one the player cannot show.
+fn shelves_at(screen: Screen, filter: &str) -> AppModel {
+    let mut m = books_at(screen, filter);
+    let base = m.library.tracks[0].clone();
+    let mut files = vec![];
+    for n in [1, 2, 9, 10] {
+        files.push((
+            format!("/data/music/Podcasts/Science Hour/Episode {n}.mp3"),
+            "mp3",
+        ));
+        files.push((
+            format!("/data/music/Videos/Harbour Lights/Episode {n}.mp4"),
+            "h264/aac",
+        ));
+    }
+    files.push((
+        "/data/music/Podcasts/Morning Notes/Monday.mp3".into(),
+        "mp3",
+    ));
+    files.push(("/data/music/Videos/Holiday.mp4".into(), "h264/aac"));
+    files.push(("/data/music/Videos/Birthday.mp4".into(), "h264/aac"));
+    files.push(("/data/music/Videos/Concert.mkv".into(), "hevc/aac"));
+    for (n, (path, codec)) in files.into_iter().enumerate() {
+        let filename = path.rsplit('/').next().unwrap_or_default().to_owned();
+        let mut t = Track {
+            id: 1000 + n as i64,
+            title: filename[..filename.len() - 4].into(),
+            path: path.into(),
+            filename,
+            codec: codec.into(),
+            album: String::new(),
+            artist: String::new(),
+            album_artist: String::new(),
+            genre: String::new(),
+            artwork: false,
+            duration_ms: 2_700_000,
+            size: 90_000_000,
+            ..base.clone()
+        };
+        reborn_core::books::mark(&mut t);
+        m.library.tracks.push(t);
+    }
+    let films = &mut m.library.films;
+    let folder = "/data/music/Videos";
+    films.record(&format!("{folder}/Holiday.mp4"), 2_700_000, 1_100_000, 20);
+    films.set_watched(&format!("{folder}/Harbour Lights/Episode 1.mp4"), true, 10);
+    let all = reborn_core::books::books(&m.library.tracks);
+    if let Some(episode) = all.iter().find(|b| b.title == "Episode 2") {
+        let library = &mut m.library;
+        library
+            .shelf
+            .record(episode, &library.tracks, 0, 900_000, 1., 30);
+    }
+    m
 }
 
 /// `at` with three audiobooks: "Momo" (three parts, the middle one half
@@ -556,6 +684,71 @@ fn storage_player(m: &mut AppModel) {
     m.navigation.focus = 0;
 }
 
+/// The runtime glyph page the CJK states drew from (tools/preview).
+/// The published skin store as the player shows it, with Classic installed and out of date.
+fn store() -> SkinStore {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../site/skins/store/catalog.signed");
+    // The pictures of the first screens are there, as after turning through them once.
+    let site = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let mut files = std::collections::BTreeMap::new();
+    let list = std::fs::read(&path)
+        .ok()
+        .and_then(|bytes| reborn_store::Catalog::read(&bytes, reborn_store::catalog::KEYS).ok());
+    let colour = |hex: &String| u32::from_str_radix(&hex[1..], 16).map_or(0, |c| c << 8 | 0xFF);
+    let skins = list
+        .into_iter()
+        .flat_map(|list| list.skins)
+        .inspect(|entry| {
+            if let Some(picture) = entry.pictures.first() {
+                files.insert(entry.id.clone(), site.join(&picture.path));
+            }
+        })
+        .map(|entry| StoreSkin {
+            revision: entry.revision + u32::from(entry.id == "classic"),
+            size: entry.size,
+            swatch: entry
+                .swatch
+                .first()
+                .map(colour)
+                .zip(entry.swatch.get(1).map(colour)),
+            pictures: entry.pictures.into_iter().map(|p| p.label).collect(),
+            id: entry.id,
+            name: entry.name,
+            author: entry.author,
+            description: entry.description,
+            license: entry.license,
+            needs: None,
+        });
+    let own = |id: &str| OwnSkin {
+        id: id.into(),
+        revision: 1,
+        removable: true,
+        ..OwnSkin::default()
+    };
+    let have = |id: &str| OwnSkin {
+        revision: 999,
+        ..own(id)
+    };
+    let skins = skins.collect();
+    let mut store = SkinStore {
+        list: StoreList::Ready,
+        skins,
+        files,
+        own: vec![own("classic"), own("neon"), have("paper"), have("cassette")],
+        ..SkinStore::default()
+    };
+    store.arrange("");
+    store
+}
+
+fn write_glyph_page(output: &Path) -> std::io::Result<()> {
+    let page = reborn_graphics::glyph_page();
+    if page.allocated() {
+        fs::write(output.join("glyph-page.a8"), page.pixels())?;
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Each state is drawn once: rasterise every CJK glyph it needs at once.
     reborn_ui::set_glyph_budget(None);
@@ -570,10 +763,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let output = PathBuf::from(
         args.iter()
             .enumerate()
-            .find(|(i, a)| !a.starts_with("--") && (*i == 0 || args[i - 1] != "--skin"))
+            .find(|(i, a)| {
+                let value = *i > 0 && matches!(args[i - 1].as_str(), "--skin" | "--only");
+                !a.starts_with("--") && !value
+            })
             .map(|(_, a)| a.clone())
             .unwrap_or_else(|| "out/product-ui-v3-preview-quads".into()),
     );
+    // `--only a,b`: these states alone (the skin store's pictures).
+    let only: Option<Vec<String>> = args
+        .iter()
+        .position(|a| a == "--only")
+        .and_then(|i| args.get(i + 1))
+        .map(|names| names.split(',').map(str::to_owned).collect());
     fs::create_dir_all(&output)?;
     // `--skin DIR`: every state in that skin; the atlas is written next to
     // the quads for render_previews.py.
@@ -624,6 +826,84 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     );
     case!("b2-audiobooks", books_at(Screen::Audiobooks, ""));
+    case!("b2b-audiobooks-books", books_at(Screen::Audiobooks, "all"));
+    case!(
+        "b2c-audiobooks-authors",
+        books_at(Screen::Audiobooks, "authors")
+    );
+    case!(
+        "b2d-audiobooks-folders",
+        books_at(Screen::Audiobooks, "folders")
+    );
+    // Podcasts and Videos
+    case!("p1-podcasts", shelves_at(Screen::Audiobooks, "podcasts"));
+    case!(
+        "p2-podcasts-shows",
+        shelves_at(Screen::Audiobooks, "podcasts:series")
+    );
+    case!(
+        "p3-podcasts-show",
+        shelves_at(
+            Screen::Audiobooks,
+            "podcasts:series:show:science hour\u{1f}Science Hour"
+        )
+    );
+    case!("v1-videos", shelves_at(Screen::Videos, ""));
+    case!("v2-videos-all", shelves_at(Screen::Videos, "all"));
+    case!("v3-videos-folders", shelves_at(Screen::Videos, "folders"));
+    case!(
+        "v4-videos-hold",
+        shelves_at(Screen::Videos, "all"),
+        |ui, m| {
+            ui.model_action(m, Action::ContextMenu);
+        }
+    );
+    case!("u1-artist-choice", at(Screen::Tracks, ""), |ui, m| {
+        m.library.tracks[0].artist = "Mira Holm; Northark; The Late Trains".into();
+        ui.invalidate_catalog();
+        let tracks = m.library.tracks.clone();
+        let rows = ui.rows(m, &tracks);
+        m.navigation.focus = rows.iter().position(|r| r.key == "track:0").unwrap_or(0);
+        ui.model_action(m, Action::ContextMenu);
+        m.navigation.modal_focus = 5; // Go to Artist
+        ui.model_action(m, Action::Select);
+    });
+    case!("u2-delete-question", at(Screen::Tracks, ""), |ui, m| {
+        m.navigation.focus = 3;
+        ui.model_action(m, Action::ContextMenu);
+        m.navigation.modal_focus = 7; // Delete…
+        ui.model_action(m, Action::Select);
+    });
+    case!("u3-album-no-play-rows", at(Screen::Albums, ""), |ui, m| {
+        m.settings.hide_play_rows = true;
+        ui.model_action(m, Action::Select);
+    });
+    case!(
+        "u4-artist-no-play-rows",
+        at(Screen::Artist, "artist:Northark"),
+        |_, m| m.settings.hide_play_rows = true
+    );
+    case!("u5-sorting", at(Screen::Customize, "sorting"));
+    case!("u6-browsing", at(Screen::Customize, "browsing"));
+    case!("u7-select-albums", at(Screen::Albums, ""), |ui, m| {
+        m.settings.album_view = reborn_core::AlbumView::Grid;
+        m.navigation.focus = 3;
+        ui.model_action(m, Action::ContextMenu);
+        m.navigation.modal_focus = 5; // Select…
+        ui.model_action(m, Action::Select);
+    });
+    case!("u8-favorite-artist", at(Screen::Artists, ""), |_, m| {
+        m.settings.favorite_artist("Northark", true);
+    });
+    case!(
+        "u9-unread",
+        at(Screen::SettingsLibrary, "unread_files"),
+        |_, m| {
+            m.library.unread = vec!["/data/music/Old Tapes/Side A.flac".into()];
+        }
+    );
+    case!("v5-videos-empty", at(Screen::Videos, ""));
+    case!("v6-storage-all-kinds", shelves_at(Screen::Storage, ""));
     case!("b3-book-momo", books_at(Screen::Book, ""), |ui, m| {
         let tracks = m.library.tracks.clone();
         m.navigation.filter = ui_book_key(ui, &tracks, "Momo");
@@ -644,9 +924,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ui.accent = orange;
         }
     );
-    case!("b6-book-hold", books_at(Screen::Audiobooks, ""), |ui, m| {
-        ui.model_action(m, Action::ContextMenu);
-    });
+    case!(
+        "b6-book-hold",
+        books_at(Screen::Audiobooks, "all"),
+        |ui, m| {
+            ui.model_action(m, Action::ContextMenu);
+        }
+    );
     // Home, library
     case!("04-home-playing", at(Screen::Home, ""), move |ui, _| ui
         .accent =
@@ -1000,9 +1284,54 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     // Settings
     case!("20-settings", at(Screen::Settings, ""));
-    // Settings v2: eight places and the line under them, the last one in view.
+    // Nine places, and beside them what stands on the one in focus.
     case!("20b-settings-last", at(Screen::Settings, ""), |_, m| {
+        m.navigation.focus = 8;
+    });
+    case!("20c-settings-skins", at(Screen::Settings, ""), |ui, m| {
+        ui.store = store();
+        m.navigation.focus = 3;
+    });
+    case!("20d-settings-sound", at(Screen::Settings, ""), |_, m| {
+        m.navigation.focus = 2;
+    });
+    case!("20e-settings-lists", at(Screen::Settings, ""), |_, m| {
+        m.navigation.focus = 4;
+    });
+    case!("20f-settings-music", at(Screen::Settings, ""), |_, m| {
+        m.navigation.focus = 5;
+    });
+    case!("20g-settings-display", at(Screen::Settings, ""), |_, m| {
+        m.platform.brightness_available = true;
+        m.navigation.focus = 6;
+    });
+    case!("20h-settings-buttons", at(Screen::Settings, ""), |_, m| {
         m.navigation.focus = 7;
+    });
+    case!("20i-settings-wifi", at(Screen::Settings, ""), |_, m| {
+        m.navigation.focus = 1;
+    });
+    case!("20j-scrolling", at(Screen::Customize, "scrolling"));
+    case!("20k-sorting", at(Screen::Customize, "sorting"));
+    case!("20l-playback", at(Screen::SettingsPlayback, ""));
+    case!("20m-maintenance", at(Screen::Maintenance, ""));
+    case!(
+        "20n-battery-saver",
+        at(Screen::SettingsDisplay, "battery_saver")
+    );
+    case!("20o-changed", at(Screen::SettingsAudio, ""), |_, m| {
+        m.settings.replay_gain = reborn_core::ReplayGainMode::Track;
+        m.navigation.focus = 1;
+    });
+    case!(
+        "20p-sound-playback",
+        at(Screen::SettingsAudio, ""),
+        |_, m| {
+            m.navigation.focus = 3;
+        }
+    );
+    case!("20q-brightness", at(Screen::SettingsDisplay, ""), |_, m| {
+        m.platform.brightness_available = true;
     });
     case!(
         "21-bluetooth-pairing",
@@ -1166,6 +1495,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         m.settings.eq_bands[1].gain_db = 4.;
         m.navigation.focus = 1;
     });
+    case!(
+        "28e-equalizer-custom",
+        at(Screen::Equalizer, "custom"),
+        |_, m| {
+            m.settings.eq_enabled = true;
+            m.settings.eq_bands = reborn_core::flat_eq_bands();
+            m.settings.eq_bands[0].gain_db = 6.;
+            m.settings.eq_bands[1].gain_db = -4.;
+            m.settings.eq_bands[4].gain_db = 9.;
+            m.navigation.focus = 1;
+        }
+    );
     case!("29-crossfade", at(Screen::Crossfade, ""), |_, m| {
         m.navigation.focus = 2;
     });
@@ -1410,6 +1751,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     case!("33b-error-reports", at(Screen::ErrorReports, ""), |_, m| {
         m.platform.snapshot.reports = Some(reborn_core::platform::ReportState {
             enabled: Some(true),
+            weekly: false,
             install_id: Some("da2c48ea-218a-40c6-b0fc-144cbff777de".into()),
             queued: 1,
             last: Some(reborn_core::platform::ReportLast {
@@ -1425,6 +1767,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     case!("33j-install-id", at(Screen::ErrorReports, ""), |ui, m| {
         m.platform.snapshot.reports = Some(reborn_core::platform::ReportState {
             enabled: Some(true),
+            weekly: false,
             install_id: Some("da2c48ea-218a-40c6-b0fc-144cbff777de".into()),
             upload: true,
             ..Default::default()
@@ -1496,7 +1839,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "33f-report-preparing",
         at(Screen::ErrorReports, ""),
         |_, m| {
-            m.platform.busy = Some(reborn_core::PlatformTask::ReportSend);
+            m.platform.busy = Some(reborn_core::PlatformTask::ReportSend(
+                reborn_core::platform::ReportTopic::Other,
+            ));
         }
     );
     for (name, step, percent, seconds, bytes, save) in [
@@ -1537,7 +1882,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             m.platform.busy = Some(if save {
                 reborn_core::PlatformTask::ReportSave(reborn_core::platform::ReportDestination::Sd)
             } else {
-                reborn_core::PlatformTask::ReportSend
+                reborn_core::PlatformTask::ReportSend(reborn_core::platform::ReportTopic::Other)
             });
             m.platform.report = Some(reborn_core::platform::ReportLive {
                 step,
@@ -2039,6 +2384,145 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     );
     case!("46-service-menu", at(Screen::SettingsSystem, ""));
+    // Home > Apps (Y2Linux PROGRAMS-PLAN): the list, an installed app, one to install.
+    let apps = || {
+        let app = |id: &str, name: &str, about: &str, from: Option<&str>| reborn_core::apps::App {
+            id: id.into(),
+            name: name.into(),
+            version: "1.2".into(),
+            description: about.into(),
+            removable: from.is_none(),
+            from: from.map(str::to_owned),
+            storage: "SD Card",
+            ..Default::default()
+        };
+        Some(reborn_core::apps::Apps {
+            apps: vec![
+                app("hello", "Hello", "A number the wheel turns.", None),
+                app(
+                    "chess",
+                    "Chess",
+                    "Play against the player.",
+                    Some("/media/sd/Apps/chess"),
+                ),
+            ],
+            rejected: vec![("maps".into(), "manifest invalid".into())],
+            ..Default::default()
+        })
+    };
+    for (name, filter) in [
+        ("46b-apps-manage", "apps"),
+        ("46k-apps-rejected", "apps:rejected"),
+        ("46c-app-installed", "apps:id:hello"),
+        ("46d-app-to-install", "apps:from:/media/sd/Apps/chess"),
+        ("46e-app-remove", "apps:remove:hello"),
+    ] {
+        case!(name, at(Screen::SettingsSystem, filter), move |_, m| {
+            m.platform.snapshot.apps = apps();
+        });
+    }
+    // The drawer with more than fits, at its start, further on, and an app opening from it.
+    let many = || {
+        let names = [
+            "Metronome",
+            "Text Reader",
+            "News",
+            "Hello",
+            "Weather",
+            "Chess",
+            "Maps",
+        ];
+        let app = |name: &&str| reborn_core::apps::App {
+            id: name.to_lowercase(),
+            name: (*name).into(),
+            version: "1".into(),
+            description: "What this app does, in one line.".into(),
+            removable: true,
+            ..Default::default()
+        };
+        Some(reborn_core::apps::Apps {
+            apps: names.iter().map(app).collect(),
+            ..Default::default()
+        })
+    };
+    // As it is on every new player.
+    case!(
+        "46j-drawer-new",
+        at(Screen::SettingsSystem, "apps:drawer"),
+        |_, m| m.platform.snapshot.apps = Some(Default::default())
+    );
+    for (name, focus, opens) in [
+        ("46g-drawer", 1, false),
+        ("46h-drawer-further", 8, false),
+        ("46i-app-opening", 1, true),
+    ] {
+        case!(
+            name,
+            at(Screen::SettingsSystem, "apps:drawer"),
+            move |ui, m| {
+                m.platform.snapshot.apps = many();
+                m.navigation.focus = focus;
+                if opens {
+                    ui.start_launch(m, "metronome");
+                }
+            }
+        );
+    }
+    case!(
+        "46l-drawer-menu",
+        at(Screen::SettingsSystem, "apps:drawer"),
+        move |ui, m| {
+            m.platform.snapshot.apps = many();
+            m.navigation.focus = 1;
+            ui.action(m, &[], reborn_core::Action::ContextMenu);
+        }
+    );
+    case!(
+        "46m-drawer-mixed",
+        at(Screen::SettingsSystem, "apps:drawer"),
+        move |_, m| {
+            m.platform.snapshot.apps = apps();
+            m.navigation.focus = 2;
+        }
+    );
+    let app_store = || {
+        let app = |id: &str, name: &str, author: &str, permissions: &[_]| StoreApp {
+            id: id.into(),
+            name: name.into(),
+            author: author.into(),
+            description: "Headlines of an RSS feed you choose.".into(),
+            version: "1".into(),
+            revision: 1,
+            size: 142_000,
+            permissions: permissions.to_vec(),
+            too_new: false,
+        };
+        AppStore {
+            list: StoreList::Ready,
+            apps: vec![
+                app("chess", "Chess", "Ann", &[]),
+                app("news", "News", "Y2Linux", &[Permission::Network]),
+                app(
+                    "radio",
+                    "World Radio",
+                    "Ben",
+                    &[Permission::Sound, Permission::Network],
+                ),
+            ],
+            ..AppStore::default()
+        }
+    };
+    for (name, filter) in [
+        ("46g-app-store", "apps:store"),
+        ("46h-app-store-app", "apps:get:radio"),
+        ("46i-app-full-access", "apps:full:/media/sd/Apps/chess"),
+    ] {
+        case!(name, at(Screen::SettingsSystem, filter), move |ui, m| {
+            ui.wifi.status = WifiStatus::Connected("Home".into());
+            ui.app_store = app_store();
+            m.platform.snapshot.apps = apps();
+        });
+    }
     case!("47-diagnostics", at(Screen::Diagnostics, ""));
     case!(
         "48-sd-removed-now-playing",
@@ -2203,6 +2687,60 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             m.navigation.focus = 2;
         }
     );
+    // For You: its lists, and music that is not on the player.
+    case!("f1-for-you", at(Screen::Music, "for_you"), for_you);
+    case!("f1b-for-you-new", at(Screen::Music, "for_you"), |_, m| {
+        m.for_you = std::sync::Arc::new(reborn_core::recommend::ForYou {
+            phase: reborn_core::recommend::Phase::Ready,
+            ..Default::default()
+        });
+    });
+    case!("f2-daily-mix", at(Screen::Tracks, "for:mix1"), for_you);
+    case!(
+        "f3-outside-off",
+        at(Screen::Music, "for_you:outside"),
+        |ui, m| {
+            ui.lastfm.available = true;
+            ui.lastfm.reads = true;
+            m.settings.outside_music = false;
+        }
+    );
+    case!("f4-outside", at(Screen::Music, "for_you:outside"), for_you);
+    case!(
+        "f4b-outside-artists",
+        at(Screen::Music, "for_you:artist"),
+        for_you
+    );
+    case!("f4c-wishlist", at(Screen::Music, "for_you:wishes"), for_you);
+    case!(
+        "f5-outside-song",
+        at(Screen::Music, "for_you:song"),
+        |ui, m| {
+            for_you(ui, m);
+            ui.model_action(m, Action::Select);
+        }
+    );
+    case!(
+        "f5b-outside-artist",
+        at(Screen::Music, "for_you:artist"),
+        |ui, m| {
+            for_you(ui, m);
+            ui.model_action(m, Action::Select);
+        }
+    );
+    case!(
+        "f6-listening-history",
+        at(Screen::SettingsLibrary, "listening_history"),
+        |ui, m| {
+            for_you(ui, m);
+            ui.lastfm.user = Some("listener".into());
+        }
+    );
+    case!(
+        "f7-keep-playing",
+        at(Screen::SettingsPlayback, ""),
+        |_, m| m.navigation.focus = 2
+    );
     // Y2Linux #128: Software Update → What's New, with a real release text.
     case!("78-whats-new", at(Screen::WhatsNew, ""), |ui, _| {
         let body = concat!(
@@ -2236,9 +2774,109 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         case!("52-theme-picker", at(Screen::Theme, ""), move |ui, m| {
             ui.themes = themes.clone();
             m.navigation.focus = 1;
-            m.settings.theme = themes.first().map(|t| t.id.clone()).unwrap_or_default();
+            m.settings.theme = "neon".into();
         });
     }
+    case!("52h-skins-other", at(Screen::Theme, ""), |ui, m| {
+        ui.store = store();
+        m.navigation.focus = 9;
+    });
+    case!("52i-skins-first", at(Screen::Theme, ""), |ui, m| {
+        ui.store = store();
+        m.navigation.focus = 0;
+    });
+    // The skin store, with the published list (docs/SKIN-STORE.md).
+    case!("52b-store", at(Screen::Theme, "skins:store"), |ui, m| {
+        ui.wifi.status = WifiStatus::Connected("Home".into());
+        ui.store = store();
+        m.navigation.focus = 1;
+    });
+    case!(
+        "52j-store-have",
+        at(Screen::Theme, "skins:store"),
+        |ui, m| {
+            ui.wifi.status = WifiStatus::Connected("Home".into());
+            ui.store = store();
+            m.navigation.focus = ui.store.skins.len() - 1;
+        }
+    );
+    case!(
+        "52k-store-first",
+        at(Screen::Theme, "skins:store"),
+        |ui, m| {
+            ui.wifi.status = WifiStatus::Connected("Home".into());
+            ui.store = store();
+            m.navigation.focus = 0;
+        }
+    );
+    case!(
+        "52l-store-loading",
+        at(Screen::Theme, "skins:store"),
+        |ui, m| {
+            ui.wifi.status = WifiStatus::Connected("Home".into());
+            ui.store = store();
+            m.navigation.focus = 5;
+            let skin = &ui.store.order[5];
+            ui.store.work = Some(reborn_core::skin_store::StoreWork {
+                id: skin.clone(),
+                bytes: 60,
+                size: 100,
+            });
+            for id in ui.store.order[6..].iter().chain(&ui.store.order[..3]) {
+                ui.store.files.remove(id);
+            }
+        }
+    );
+    case!(
+        "52m-store-offline-list",
+        at(Screen::Theme, "skins:store"),
+        |ui, m| {
+            ui.wifi.status = WifiStatus::Disconnected;
+            ui.store = store();
+            m.navigation.focus = 0;
+        }
+    );
+    case!(
+        "52c-store-skin",
+        at(Screen::Theme, "skins:id:neon"),
+        |ui, _| {
+            ui.wifi.status = WifiStatus::Connected("Home".into());
+            ui.store = store();
+            ui.store.picture = Some(("neon".into(), 0));
+            ui.store.own.retain(|own| own.id != "neon");
+        }
+    );
+    case!(
+        "52d-store-update",
+        at(Screen::Theme, "skins:id:classic"),
+        |ui, m| {
+            ui.wifi.status = WifiStatus::Connected("Home".into());
+            ui.store = store();
+            m.settings.theme = "classic".into();
+        }
+    );
+    case!(
+        "52e-store-picture",
+        at(Screen::Theme, "skins:pictures:neon"),
+        |ui, _| {
+            ui.store = store();
+            ui.store.picture = Some(("neon".into(), 0));
+        }
+    );
+    case!(
+        "52f-store-remove",
+        at(Screen::Theme, "skins:remove:classic"),
+        |ui, _| {
+            ui.store = store();
+        }
+    );
+    case!(
+        "52g-store-offline",
+        at(Screen::Theme, "skins:store"),
+        |ui, _| {
+            ui.wifi.status = WifiStatus::Disconnected;
+        }
+    );
 
     // `--motion`: frames caught mid-animation (Beta 7.2), to look at the
     // motion itself. Timing-dependent, so never part of the normal set.
@@ -2450,20 +3088,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let mut manifest = vec![];
+    // The skins' own pictures, for `render_previews.py`: the small ones by their thumbnail.
+    let pictures = reborn_platform::skin_pictures::small(Path::new("skin-pictures"));
+    let small: std::collections::BTreeMap<u64, PathBuf> = pictures
+        .values()
+        .map(|file| (reborn_core::logo_key(&file.to_string_lossy()), file.clone()))
+        .collect();
+    let mut known = small.clone();
+    let film = std::cell::RefCell::new(None::<PathBuf>);
     let write = |name: &str, quads: &[reborn_graphics::Quad], focus: usize| {
         fs::write(
             output.join(format!("{name}.json")),
             serde_json::to_vec(
                 &json!({"width":480,"height":360,"screen":name,"fixture":true,
-                "focus_targets":focus,"quads":quads}),
+                "focus_targets":focus,"film":*film.borrow(),"quads":quads}),
             )
             .unwrap(),
         )
     };
     let keys: Vec<u64> = tracks().iter().map(reborn_ui::art_key).collect();
     let mut home = vec![];
+    if let Some(only) = &only {
+        cases.retain(|(name, ..)| only.iter().any(|o| o == name));
+    }
     for (name, mut m, setup) in cases {
         let mut ui = ui();
+        ui.themes = themes.clone();
+        ui.skin_pictures = pictures.clone();
         ui.skin = skin.clone();
         ui.light = light;
         ui.spin_fixed = Some(0.45);
@@ -2471,7 +3122,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // 09:41 UTC.
         ui.clock_fixed = Some(1_791_798_060);
         setup(&mut ui, &mut m);
-        ui.set_resident_thumbs(keys.clone());
+        let store: std::collections::BTreeMap<u64, PathBuf> = (ui.store.files.values())
+            .map(|file| (reborn_core::logo_key(&file.to_string_lossy()), file.clone()))
+            .collect();
+        known.extend(store.clone());
+        let resident: Vec<u64> = (keys.iter().chain(small.keys()).chain(store.keys()))
+            .copied()
+            .collect();
+        ui.set_resident_thumbs(resident);
+        let shown = ui.store_picture(&m);
+        if let Some((id, _)) = shown.filter(|(_, i)| *i == reborn_ui::SHIPPED_PICTURE) {
+            *film.borrow_mut() = pictures
+                .get(&id)
+                .and_then(|f| reborn_platform::skin_pictures::large(f));
+            ui.store.picture = Some((id, reborn_ui::SHIPPED_PICTURE));
+        } else if let Some((id, 0)) = ui.store_picture(&m) {
+            *film.borrow_mut() = ui.store.files.get(&id).cloned();
+            ui.store.picture = Some((id, 0));
+        }
         let tracks = std::mem::take(&mut m.library.tracks);
         ui.normalize(&mut m, &tracks);
         m.library.tracks = tracks;
@@ -2479,10 +3147,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let focus = reborn_ui::focus_target_count(&draw);
         assert!(focus <= 1, "{name}: {focus} focus targets");
         write(name, &draw, focus)?;
+        film.take();
         if name == "04-home-playing" {
             home = draw;
         }
         manifest.push(name.to_owned());
+    }
+    fs::write(output.join("pictures.json"), serde_json::to_vec(&known)?)?;
+    if only.is_some() {
+        write_glyph_page(&output)?;
+        return Ok(());
     }
     // Boot. The splash draws the first and last screens and every fill between
     // them; Reborn's first frame is the complete boot screen over the UI.
@@ -2638,13 +3312,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "text": t, "quads": reborn_ui::charge::charge_label_frame(t, reborn_ui::charge::CHARGE_HINT_Y)})).collect::<Vec<_>>(),
         }))?,
     )?;
-    // The runtime glyph page the CJK states drew from (tools/preview).
-    {
-        let page = reborn_graphics::glyph_page();
-        if page.allocated() {
-            fs::write(output.join("glyph-page.a8"), page.pixels())?;
-        }
-    }
+    write_glyph_page(&output)?;
     manifest.sort();
     fs::write(
         output.join("manifest.json"),

@@ -33,6 +33,9 @@ impl Ui {
         if let Some((book, _)) = m.book_part() {
             return playing_book_rows(m, book);
         }
+        if current.is_video() {
+            return playing_film_rows(m);
+        }
         // The song after this one, named where Up Next opens.
         let next = m
             .queue
@@ -40,15 +43,15 @@ impl Ui {
             .filter(|_| m.settings.repeat != RepeatMode::Track)
             .map(|t| track_title(t).to_owned())
             .unwrap_or_default();
-        vec![
+        let mut rows = vec![
             Item::new("Up Next", "show_queue").with_secondary(next),
+            Item::new("Lyrics", "lyrics"),
             Item::new("Sleep Timer", "sleep_timer").with_secondary(sleep_label(m, false)),
             Item::new("Shuffle", "toggle_shuffle")
                 .with_secondary(m.settings.shuffle_mode().label()),
             Item::new("Repeat", "cycle_repeat").with_secondary(repeat_label(m.settings.repeat)),
             self.favorite_row(m, tracks, self.current_index(m, tracks)),
             Item::new("Add to Playlist…", "add_playlist"),
-            Item::new("Lyrics", "lyrics"),
             // Back to where the music came from (#25, #60): the Go to
             // row of that place, Go to Album's for a playlist or folder.
             match self.origin_label(m) {
@@ -59,7 +62,12 @@ impl Ui {
                 Some(label @ "Go to Artist") => Item::new(label, "go_source"),
                 _ => Item::new("Go to Artist", "go_artist"),
             },
-        ]
+            Item::new("Start Mix", for_you::START_MIX),
+        ];
+        if for_you::offers_less(m) {
+            rows.push(Item::new("Less Like This", for_you::LESS));
+        }
+        rows
     }
 
     pub fn rows(&self, m: &AppModel, tracks: &[Track]) -> Vec<Item> {
@@ -74,9 +82,10 @@ impl Ui {
             | Screen::Search => self.catalog_rows(m, tracks),
             Screen::Queue => self.queue_rows(m, tracks),
             Screen::Playlists | Screen::Playlist => self.playlist_rows(m, tracks),
-            Screen::Audiobooks => self.with_book_rows(m, tracks, <[Item]>::to_vec),
+            Screen::Audiobooks | Screen::Videos => {
+                self.with_shelf_rows(m, tracks, <[Item]>::to_vec)
+            }
             Screen::Book => views_books::page_rows(self, m, tracks),
-            Screen::Videos => self.with_video_rows(tracks, <[Item]>::to_vec),
             Screen::Diagnostics => diagnostics::root(m),
             Screen::DiagnosticSection => diagnostics::section_rows(m, &m.navigation.filter),
             // A "more about" page offers the way back to how the setting came (Settings v2).
@@ -104,7 +113,10 @@ impl Ui {
     pub fn invalidate_catalog(&self) {
         self.catalog.borrow_mut().clear();
         self.shelves.set(None);
+        *self.shelf_rows.borrow_mut() = None;
+        *self.books.borrow_mut() = None;
         *self.playing_index.borrow_mut() = None;
+        self.book_page.take();
     }
     /// The catalog for this screen, with the playlists the search looks
     /// through as Playlists lists them (refreshed when they change).
@@ -158,10 +170,10 @@ impl Ui {
             self.up_next(m, tracks).len()
         } else if matches!(m.screen, Screen::Playlists | Screen::Playlist) {
             self.with_playlist_rows(m, tracks, <[Item]>::len)
-        } else if m.screen == Screen::Audiobooks {
-            self.with_book_rows(m, tracks, <[Item]>::len)
-        } else if m.screen == Screen::Videos {
-            self.with_video_rows(tracks, <[Item]>::len)
+        } else if Self::is_shelf(m.screen) {
+            self.with_shelf_rows(m, tracks, <[Item]>::len)
+        } else if m.screen == Screen::Book {
+            views_books::page_len(self, m, tracks)
         } else {
             self.rows(m, tracks).len()
         }
@@ -181,6 +193,11 @@ impl Ui {
                     | Screen::Book
                     | Screen::Videos
             )
+    }
+
+    /// Audiobooks, Podcasts and Videos (`shelves`).
+    pub(crate) fn is_shelf(s: Screen) -> bool {
+        matches!(s, Screen::Audiobooks | Screen::Videos)
     }
 
     pub(crate) fn is_catalog(s: Screen) -> bool {
@@ -216,10 +233,10 @@ impl Ui {
             self.up_next_item(m, tracks, &self.up_next(m, tracks), index)
         } else if matches!(m.screen, Screen::Playlists | Screen::Playlist) {
             self.with_playlist_rows(m, tracks, |rows| rows.get(index).cloned())
-        } else if m.screen == Screen::Audiobooks {
-            self.with_book_rows(m, tracks, |rows| rows.get(index).cloned())
-        } else if m.screen == Screen::Videos {
-            self.with_video_rows(tracks, |rows| rows.get(index).cloned())
+        } else if Self::is_shelf(m.screen) {
+            self.with_shelf_rows(m, tracks, |rows| rows.get(index).cloned())
+        } else if m.screen == Screen::Book {
+            views_books::page_window(self, m, tracks, index, 1).pop()
         } else {
             self.rows(m, tracks).get(index).cloned()
         }
@@ -239,14 +256,12 @@ impl Ui {
             self.with_playlist_rows(m, tracks, |rows| {
                 rows.iter().skip(offset).take(count).cloned().collect()
             })
-        } else if m.screen == Screen::Audiobooks {
-            self.with_book_rows(m, tracks, |rows| {
+        } else if Self::is_shelf(m.screen) {
+            self.with_shelf_rows(m, tracks, |rows| {
                 rows.iter().skip(offset).take(count).cloned().collect()
             })
-        } else if m.screen == Screen::Videos {
-            self.with_video_rows(tracks, |rows| {
-                rows.iter().skip(offset).take(count).cloned().collect()
-            })
+        } else if m.screen == Screen::Book {
+            views_books::page_window(self, m, tracks, offset, count)
         } else {
             self.rows(m, tracks)
                 .into_iter()
@@ -326,8 +341,18 @@ impl Ui {
     }
 
     pub(crate) fn context_rows(&self, m: &AppModel, tracks: &[Track]) -> Vec<Item> {
+        let artists = m.navigation.context_key.as_deref();
+        if let Some(rows) = artists.and_then(|key| list_actions::artist_rows(tracks, key)) {
+            return rows;
+        }
+        if self.on_drawer(m) {
+            return self.drawer_menu(m);
+        }
         if m.screen == Screen::NowPlaying {
             return self.playing_rows(m, tracks);
+        }
+        if m.screen == Screen::Lyrics {
+            return self.lyrics_rows(m);
         }
         let selected_key = m.navigation.context_key.clone().or_else(|| {
             m.navigation
@@ -338,14 +363,19 @@ impl Ui {
         if key == Some("selection") {
             return self.selection_menu(m);
         }
+        if key == Some("radio_fm") {
+            return vec![Item::new("Hide FM Radio", "radio_fm_hide")];
+        }
         // A playlist, also among search results (#44).
         if matches!(m.screen, Screen::Playlists | Screen::Playlist)
             || key.is_some_and(|k| k.starts_with("playlist:"))
         {
             return self.playlist_context_rows(m, key.unwrap_or(""));
         }
-        // A series row opens its books; it has no menu of its own.
-        if key.is_some_and(|k| k.starts_with(crate::views_books::SERIES)) {
+        // Continue has the menu of what it goes on with.
+        let key = key.map(|k| k.strip_prefix(shelves::CONTINUE).unwrap_or(k));
+        // A series, a folder or a view opens its page; it has no menu of its own.
+        if key.is_some_and(|k| k.starts_with(views_books::SERIES) || k.starts_with(shelves::PAGE)) {
             return vec![];
         }
         if let Some(book) = key
@@ -359,24 +389,37 @@ impl Ui {
             .and_then(|key| key.strip_prefix("track:"))
             .and_then(|i| i.parse::<usize>().ok())
         {
+            if let Some(film) = tracks.get(index).filter(|t| t.is_video()) {
+                return film_context_rows(m, film);
+            }
             // Every song menu reads the same (8.36): Play Next, Add to Queue,
             // what this list can change, keep it, go to it, then many songs.
             let mut rows = vec![
                 Item::new("Play Next", "play_next"),
                 Item::new("Add to Queue", "add_queue"),
+                Item::new("Start Mix", for_you::START_MIX),
                 self.favorite_row(m, tracks, Some(index)),
                 Item::new("Add to Playlist…", "add_playlist"),
                 Item::new("Go to Album", "go_album"),
                 Item::new("Go to Artist", "go_artist"),
             ];
+            if for_you::offers_less(m) {
+                rows.push(Item::new("Less Like This", for_you::LESS));
+            }
             if Self::selects(m.screen) {
                 rows.push(Item::new("Select Songs…", "select_songs"));
             }
+            rows.push(Item::new("Delete…", "delete_file"));
             return rows;
         }
         // An album, artist, genre or folder row, the search's Play All.
         if let Some(key) = key.filter(|k| Self::group_key(k)) {
-            return Self::group_menu(key);
+            let mut rows = Self::group_menu(key);
+            rows.extend(list_actions::group_extras(m, key));
+            return rows;
+        }
+        if key.is_some_and(|k| k.starts_with(list_actions::UNREAD_FILE)) {
+            return vec![Item::new("Delete…", "delete_file")];
         }
         if matches!(m.screen, Screen::Album | Screen::Artist | Screen::Tracks)
             && key.is_some_and(|k| play_options::header_choice(k).is_some())
@@ -586,7 +629,7 @@ impl Ui {
             Some(Modal::OutputPicker) => ("Output", "Choose where music plays."),
             Some(Modal::CodecPicker) => (
                 "Bluetooth Codec",
-                "Your headphones use the closest codec they support.",
+                "Your headphones are using the closest supported codec.",
             ),
             Some(Modal::EqBand(index)) => {
                 let defaults = reborn_core::flat_eq_bands();
@@ -601,18 +644,26 @@ impl Ui {
                     .unwrap_or_else(|| "Equalizer".into());
                 return (
                     title,
-                    "Turn the wheel to choose gain. Select applies; Back cancels.".into(),
+                    "Turn the wheel to set gain. Press Select to apply or Back to cancel.".into(),
                 );
             }
             Some(Modal::DateField(field)) => return date_time::picker_copy(field),
             Some(Modal::QuickMenu) => return self.quick_menu_copy(m),
+            Some(Modal::Confirm(ConfirmAction::DeleteFile)) => {
+                let (title, body) = crate::confirm_copy(ConfirmAction::DeleteFile);
+                let file = self.delete_target.as_ref().and_then(|p| p.file_name());
+                let name = file.map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                // One line of it: what deleting means has to stay readable.
+                let name = text::fit(text::Face::R13, &name, 230.);
+                return (title.into(), format!("“{name}” {body}"));
+            }
             Some(Modal::SleepTimer) => (
                 "Sleep Timer",
-                "Turn the wheel to choose. Select starts it; Back cancels.",
+                "Turn the wheel to choose. Press Select to start or Back to cancel.",
             ),
             Some(Modal::BookSpeed) => (
                 "Playback Speed",
-                "Turn the wheel, then Select · Back cancels.",
+                "Turn to choose · Select to confirm · Back to cancel.",
             ),
             Some(Modal::Confirm(action)) => confirm_copy(action),
             Some(Modal::PlaylistPicker) => ("Add to Playlist", "Songs are added at the end."),
@@ -649,14 +700,65 @@ impl Ui {
     }
 }
 
-/// Now Playing's hold menu for a book (Previous/Next Chapter: Y2Linux #103).
+/// Now Playing's hold menu for a book (Previous/Next Chapter: Y2Linux #103). One of a single
+/// piece, as most episodes are, has no chapters to go to.
 fn playing_book_rows(m: &AppModel, book: &reborn_core::books::Listening) -> Vec<Item> {
+    let mut rows = Vec::new();
+    if book.chapters.len() > 1 {
+        rows.push(Item::new("Chapters", "book_chapters"));
+        rows.push(Item::new("Previous Chapter", "book_chapter_previous"));
+        rows.push(Item::new("Next Chapter", "book_chapter_next"));
+    }
+    let speed = format!("{}×", speed_label(book.speed));
+    rows.push(Item::new("Speed", "book_speed").with_secondary(speed));
+    rows.push(Item::new("Sleep Timer", "sleep_timer").with_secondary(sleep_label(m, true)));
+    rows.push(Item::new("Up Next", "show_queue"));
+    rows
+}
+
+/// Now Playing's hold menu for a film: no Shuffle (films play in their folder's order), Lyrics,
+/// album or artist.
+fn playing_film_rows(m: &AppModel) -> Vec<Item> {
     vec![
-        Item::new("Chapters", "book_chapters"),
-        Item::new("Previous Chapter", "book_chapter_previous"),
-        Item::new("Next Chapter", "book_chapter_next"),
-        Item::new("Speed", "book_speed").with_secondary(format!("{}×", speed_label(book.speed))),
-        Item::new("Sleep Timer", "sleep_timer").with_secondary(sleep_label(m, true)),
         Item::new("Up Next", "show_queue"),
+        Item::new("Sleep Timer", "sleep_timer").with_secondary(sleep_label(m, false)),
+        Item::new("Repeat", "cycle_repeat").with_secondary(repeat_label(m.settings.repeat)),
+        Item::new("Start Over", "film_restart"),
+        Item::new("Go to Folder", "film_folder"),
     ]
+}
+
+/// A film's hold menu, in a book's words and order.
+fn film_context_rows(m: &AppModel, film: &Track) -> Vec<Item> {
+    let path = film.path.to_string_lossy();
+    let films = &m.library.films;
+    let (begun, watched) = (films.place(&path).is_some(), films.watched(&path));
+    let mut rows = vec![];
+    if film.video_playable() {
+        rows.push(Item::new(
+            if begun { "Continue" } else { "Play" },
+            "film_play",
+        ));
+        if begun {
+            rows.push(Item::new("Start Over", "film_restart"));
+        }
+    }
+    if !matches!(shelves::of(m), Some((_, shelves::View::Folder(_)))) {
+        rows.push(Item::new("Go to Folder", "film_folder"));
+    }
+    if film.video_playable() {
+        rows.push(Item::new(
+            if watched {
+                "Mark as Not Watched"
+            } else {
+                "Mark as Watched"
+            },
+            "film_watched",
+        ));
+        if begun {
+            rows.push(Item::new("Forget Progress", "film_forget"));
+        }
+    }
+    rows.push(Item::new("Delete…", "delete_file"));
+    rows
 }

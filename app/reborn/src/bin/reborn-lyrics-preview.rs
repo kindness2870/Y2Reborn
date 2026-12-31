@@ -3,7 +3,7 @@
 mod skins;
 use reborn_core::{
     lyrics::{self, Key},
-    AppModel, Modal, PlaybackState, Screen, Track,
+    Action, AppModel, Modal, PlaybackState, Screen, Track,
 };
 use reborn_ui::{
     lyrics::{Prepared, State},
@@ -58,6 +58,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut ui = Ui::default();
     ui.motion_fixed = true;
     ui.clock_fixed = Some(1_794_374_460);
+    ui.spin_fixed = Some(0.15);
+    ui.accent = 0xFF965AFF;
     ui.themes = skins::scan(&[Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skins")]);
     if let Some(dir) = args.get(1) {
         install_skin(&mut ui, Path::new(dir), &output)?;
@@ -86,13 +88,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     .map_err(|error| error.message())?;
     ui.lyrics.publish(
         Some(key.clone()),
-        State::Ready(Arc::new(Prepared::new(document))),
+        State::Ready(Arc::new(Prepared::new(document.clone()))),
     );
     write(&ui, &model, &output, "lyrics")?;
+    ui.action(&mut model, &[], Action::WheelClockwise(2));
+    write(&ui, &model, &output, "lyrics-pick")?;
+    ui.action(&mut model, &[], Action::Back);
+    model.position_ms = 27_000;
+    write(&ui, &model, &output, "lyrics-break")?;
+    let plain = lyrics::Lyrics {
+        synced: false,
+        ..document
+    };
+    ui.lyrics.publish(
+        Some(key.clone()),
+        State::Ready(Arc::new(Prepared::new(plain))),
+    );
+    write(&ui, &model, &output, "lyrics-untimed")?;
     model.playback = PlaybackState::Paused;
     write(&ui, &model, &output, "lyrics-paused")?;
-    ui.lyrics.publish(Some(key), State::Missing);
-    write(&ui, &model, &output, "lyrics-missing")?;
+    for (state, name) in [
+        (State::Loading, "lyrics-loading"),
+        (State::Missing, "lyrics-missing"),
+        (State::Unknown, "lyrics-unknown"),
+        (State::Instrumental, "lyrics-instrumental"),
+        (State::NoWifi, "lyrics-no-wifi"),
+        (State::NoAnswer, "lyrics-no-answer"),
+    ] {
+        model.settings.find_lyrics = !matches!(state, State::Missing);
+        ui.lyrics.publish(Some(key.clone()), state);
+        write(&ui, &model, &output, name)?;
+    }
     model.screen = Screen::NowPlaying;
     model.navigation.modal = Some(Modal::ContextMenu);
     model.navigation.modal_focus = 1;

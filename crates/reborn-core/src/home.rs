@@ -3,17 +3,22 @@
 use crate::{Settings, Track};
 
 /// The Music lists that can be pinned to Home, in Home's order: (key, label).
-pub const HOME_PINNABLE: [(&str, &str); 5] = [
+pub const HOME_PINNABLE: [(&str, &str); 6] = [
+    ("for_you", "For You"),
     ("artists", "Artists"),
     ("albums", "Albums"),
     ("tracks", "Songs"),
     ("genres", "Genres"),
     ("folders", "Folders"),
 ];
+/// Home's first row: it can be hidden (Y2Reborn #334) but not moved.
+pub const NOW_PLAYING: &str = "now_playing";
 /// Home's own places that can be taken off Home, in Home's order: (key,
 /// label). Music stands first, the others after the pinned lists.
-pub const HOME_HIDEABLE: [(&str, &str); 5] = [
+pub const HOME_HIDEABLE: [(&str, &str); 7] = [
+    (NOW_PLAYING, "Now Playing"),
     ("music", "Music"),
+    ("podcasts", "Podcasts"),
     ("videos", "Videos"),
     ("playlists", "Playlists"),
     ("radio", "Radio"),
@@ -21,9 +26,11 @@ pub const HOME_HIDEABLE: [(&str, &str); 5] = [
 ];
 
 /// Every place Home can show between Now Playing and Settings, in the standard order: (key, label).
-pub const HOME_PLACES: [(&str, &str); 11] = [
+pub const HOME_PLACES: [(&str, &str); 13] = [
     ("music", "Music"),
+    ("for_you", "For You"),
     ("audiobooks", "Audiobooks"),
+    ("podcasts", "Podcasts"),
     ("videos", "Videos"),
     ("artists", "Artists"),
     ("albums", "Albums"),
@@ -59,13 +66,22 @@ pub fn moved<T: Clone>(items: &[T], from: usize, to: usize) -> Vec<T> {
     out
 }
 
-/// What the library holds on the player that has a place of its own on Home: (a book, a film).
-/// Whether Audiobooks stands there also takes its switch (`Settings::home_place_shown`).
-pub fn home_shelves(tracks: &[Track]) -> (bool, bool) {
-    (
-        tracks.iter().any(|t| t.book && t.online),
-        tracks.iter().any(|t| t.online && t.is_video()),
-    )
+/// What the player holds that has a place of its own on Home.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Shelves {
+    /// A book (whether Audiobooks stands there also takes its switch).
+    pub books: bool,
+    pub podcasts: bool,
+    pub videos: bool,
+}
+
+/// The library's part of [`Shelves`].
+pub fn library_shelves(tracks: &[Track]) -> Shelves {
+    Shelves {
+        books: tracks.iter().any(|t| t.book && !t.podcast && t.online),
+        podcasts: tracks.iter().any(|t| t.podcast && t.online),
+        videos: tracks.iter().any(|t| t.online && t.is_video()),
+    }
 }
 
 impl Settings {
@@ -76,14 +92,16 @@ impl Settings {
             .copied()
             .collect()
     }
-    /// Whether a place stands on Home: Audiobooks once the library holds a book (`has_books`),
-    /// Videos once it holds a film (`has_videos`) and unless hidden, a Music list once pinned,
+    /// Whether a place stands on Home: Audiobooks once the library holds a book,
+    /// Videos once it holds a film (unless hidden), a Music list once pinned,
     /// Home's own places unless hidden.
-    pub fn home_place_shown(&self, key: &str, has_books: bool, has_videos: bool) -> bool {
+    pub fn home_place_shown(&self, key: &str, shelves: Shelves) -> bool {
         if key == "audiobooks" {
-            self.audiobooks_on_home && has_books
+            self.audiobooks_on_home && shelves.books
+        } else if key == "podcasts" {
+            shelves.podcasts && self.home_shows(key)
         } else if key == "videos" {
-            has_videos && self.home_shows(key)
+            shelves.videos && self.home_shows(key)
         } else if HOME_PINNABLE.iter().any(|(k, _)| *k == key) {
             self.home_pins.iter().any(|p| p == key)
         } else {
@@ -112,7 +130,9 @@ mod tests {
             [
                 "radio",
                 "music",
+                "for_you",
                 "audiobooks",
+                "podcasts",
                 "videos",
                 "artists",
                 "albums",
@@ -130,20 +150,26 @@ mod tests {
     #[test]
     fn home_shows_its_own_places_unless_hidden_and_music_lists_once_pinned() {
         let mut s = Settings::default();
-        assert!(s.home_place_shown("radio", false, false));
-        assert!(!s.home_place_shown("albums", false, false));
+        assert!(s.home_place_shown("radio", Shelves::default()));
+        assert!(!s.home_place_shown("albums", Shelves::default()));
         assert!(
-            !s.home_place_shown("audiobooks", false, false),
+            !s.home_place_shown("audiobooks", Shelves::default()),
             "no books, no Audiobooks"
         );
         assert!(
-            !s.home_place_shown("videos", false, false),
+            !s.home_place_shown("videos", Shelves::default()),
             "no films, no Videos"
         );
-        assert!(s.home_place_shown("videos", false, true));
+        assert!(s.home_place_shown(
+            "videos",
+            Shelves {
+                videos: true,
+                ..Shelves::default()
+            }
+        ));
         s.pin_home("albums", true);
         s.show_on_home("radio", false);
-        assert!(s.home_place_shown("albums", false, false));
-        assert!(!s.home_place_shown("radio", false, false));
+        assert!(s.home_place_shown("albums", Shelves::default()));
+        assert!(!s.home_place_shown("radio", Shelves::default()));
     }
 }

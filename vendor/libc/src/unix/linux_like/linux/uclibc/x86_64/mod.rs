@@ -14,14 +14,11 @@ pub type nlink_t = c_uint;
 pub type off_t = c_long;
 // [uClibc docs] Note stat64 has the same shape as stat for x86-64.
 pub type stat64 = stat;
-pub type suseconds_t = c_long;
-pub type time_t = c_int;
 pub type wchar_t = c_int;
+pub type pthread_t = c_ulong;
 
 pub type fsblkcnt64_t = u64;
 pub type fsfilcnt64_t = u64;
-pub type __u64 = c_ulong;
-pub type __s64 = c_long;
 
 s! {
     pub struct ipc_perm {
@@ -31,14 +28,13 @@ s! {
         pub cuid: crate::uid_t,
         pub cgid: crate::gid_t,
         pub mode: c_ushort, // read / write
-        __pad1: c_ushort,
+        __pad1: Padding<c_ushort>,
         pub __seq: c_ushort,
-        __pad2: c_ushort,
-        __unused1: c_ulong,
-        __unused2: c_ulong,
+        __pad2: Padding<c_ushort>,
+        __unused1: Padding<c_ulong>,
+        __unused2: Padding<c_ulong>,
     }
 
-    #[cfg(not(target_os = "l4re"))]
     pub struct pthread_attr_t {
         __detachstate: c_int,
         __schedpolicy: c_int,
@@ -55,14 +51,6 @@ s! {
         __sched_priority: c_int,
     }
 
-    pub struct siginfo_t {
-        si_signo: c_int,       // signal number
-        si_errno: c_int,       // if not zero: error value of signal, see errno.h
-        si_code: c_int,        // signal code
-        pub _pad: [c_int; 28], // unported union
-        _align: [usize; 0],
-    }
-
     pub struct shmid_ds {
         pub shm_perm: crate::ipc_perm,
         pub shm_segsz: size_t,        // segment size in bytes
@@ -72,8 +60,8 @@ s! {
         pub shm_cpid: crate::pid_t,
         pub shm_lpid: crate::pid_t,
         pub shm_nattch: crate::shmatt_t,
-        __unused1: c_ulong,
-        __unused2: c_ulong,
+        __unused1: Padding<c_ulong>,
+        __unused2: Padding<c_ulong>,
     }
 
     pub struct msqid_ds {
@@ -86,8 +74,8 @@ s! {
         pub msg_qbytes: crate::msglen_t,
         pub msg_lspid: crate::pid_t,
         pub msg_lrpid: crate::pid_t,
-        __ignored1: c_ulong,
-        __ignored2: c_ulong,
+        __ignored1: Padding<c_ulong>,
+        __ignored2: Padding<c_ulong>,
     }
 
     pub struct sockaddr {
@@ -141,7 +129,7 @@ s! {
         pub st_mtime_nsec: c_ulong,
         pub st_ctime: crate::time_t,
         pub st_ctime_nsec: c_ulong,
-        st_pad4: [c_long; 3],
+        st_pad4: Padding<[c_long; 3]>,
     }
 
     // FIXME(1.0): This should not implement `PartialEq`
@@ -172,7 +160,7 @@ s! {
         pub f_fsid: crate::fsid_t,
         pub f_namelen: fsword_t,
         pub f_frsize: fsword_t,
-        f_spare: [fsword_t; 5],
+        f_spare: Padding<[fsword_t; 5]>,
     }
 
     pub struct statfs64 {
@@ -200,10 +188,10 @@ s! {
         pub f_ffree: u64,
         pub f_favail: u64,
         pub f_fsid: c_ulong,
-        __f_unused: c_int,
+        __f_unused: Padding<c_int>,
         pub f_flag: c_ulong,
         pub f_namemax: c_ulong,
-        __f_spare: [c_int; 6],
+        __f_spare: Padding<[c_int; 6]>,
     }
 
     pub struct msghdr {
@@ -250,19 +238,6 @@ s! {
         pub _f: [c_char; 0],
     }
 
-    pub struct glob_t {
-        // FIXME(ulibc)
-        pub gl_pathc: size_t,
-        pub gl_pathv: *mut *mut c_char,
-        pub gl_offs: size_t,
-        pub gl_flags: c_int,
-        __unused1: *mut c_void,
-        __unused2: *mut c_void,
-        __unused3: *mut c_void,
-        __unused4: *mut c_void,
-        __unused5: *mut c_void,
-    }
-
     pub struct cpu_set_t {
         // FIXME(ulibc)
         #[cfg(target_pointer_width = "32")]
@@ -289,16 +264,6 @@ s! {
         pub cmsg_len: size_t,
         pub cmsg_level: c_int,
         pub cmsg_type: c_int,
-    }
-}
-
-s_no_extra_traits! {
-    pub struct dirent {
-        pub d_ino: crate::ino64_t,
-        pub d_off: off64_t,
-        pub d_reclen: u16,
-        pub d_type: u8,
-        pub d_name: [c_char; 256],
     }
 }
 
@@ -335,21 +300,10 @@ pub const NCCS: usize = 32;
 pub const SIG_SETMASK: c_int = 2; // Set the set of blocked signals
 pub const __SIZEOF_PTHREAD_MUTEX_T: usize = 40;
 pub const __SIZEOF_PTHREAD_MUTEXATTR_T: usize = 4;
-pub const SOCK_DGRAM: c_int = 2; // connectionless, unreliable datagrams
-pub const SOCK_STREAM: c_int = 1; // …/common/bits/socket_type.h
 pub const __SIZEOF_PTHREAD_COND_T: usize = 48;
 pub const __SIZEOF_PTHREAD_CONDATTR_T: usize = 4;
 pub const __SIZEOF_PTHREAD_RWLOCK_T: usize = 56;
 pub const __SIZEOF_PTHREAD_RWLOCKATTR_T: usize = 8;
 pub const __SIZEOF_PTHREAD_BARRIER_T: usize = 32;
 pub const __SIZEOF_PTHREAD_BARRIERATTR_T: usize = 4;
-
-cfg_if! {
-    if #[cfg(target_os = "l4re")] {
-        mod l4re;
-        pub use self::l4re::*;
-    } else {
-        mod other;
-        pub use other::*;
-    }
-}
+pub const PTHREAD_STACK_MIN: usize = 16384;

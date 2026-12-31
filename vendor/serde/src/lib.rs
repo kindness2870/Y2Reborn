@@ -95,17 +95,12 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Serde types in rustdoc of other crates get linked to here.
-#![doc(html_root_url = "https://docs.rs/serde/1.0.228")]
+#![doc(html_root_url = "https://docs.rs/serde/1.0.230")]
 // Support using Serde without the standard library!
 #![cfg_attr(not(feature = "std"), no_std)]
 // Show which crate feature enables conditionally compiled APIs in documentation.
 #![cfg_attr(docsrs, feature(doc_cfg, rustdoc_internals))]
 #![cfg_attr(docsrs, allow(internal_features))]
-// Unstable functionality only if the user asks for it. For tracking and
-// discussion of these features please refer to this issue:
-//
-//    https://github.com/serde-rs/serde/issues/812
-#![cfg_attr(feature = "unstable", feature(never_type))]
 #![allow(
     unknown_lints,
     bare_trait_objects,
@@ -119,7 +114,7 @@
     // clippy bug: https://github.com/rust-lang/rust-clippy/issues/7768
     clippy::semicolon_if_nothing_returned,
     // not available in our oldest supported compiler
-    clippy::empty_enum,
+    clippy::empty_enums,
     clippy::type_repetition_in_bounds, // https://github.com/rust-lang/rust-clippy/issues/8772
     // integer and float ser/de requires these sorts of casts
     clippy::cast_possible_truncation,
@@ -237,7 +232,6 @@ macro_rules! crate_root {
         // performed implicitly by the `?` operator or the standard library's `try!`
         // macro. This simplified macro gives a 5.5% improvement in compile time
         // compared to standard `try!`, and 9% improvement compared to `?`.
-        #[cfg(not(no_serde_derive))]
         macro_rules! tri {
             ($expr:expr) => {
                 match $expr {

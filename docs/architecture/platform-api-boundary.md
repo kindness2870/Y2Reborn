@@ -1,8 +1,6 @@
 # Reborn ↔ Y2Linux platform API boundary
 
-<!-- knowledge-base-scope: source-contract -->
-> **Source-contract scope.** Ownership in the Reborn 0.2.0 source. The
-> platform side is [Platform API v1](https://github.com/SchulzCode/Y2Linux/blob/main/docs/architecture/platform-api-v1.md).
+The platform's side is [Platform API v1](https://github.com/SchulzCode/Y2Linux/blob/main/docs/architecture/platform-api-v1.md).
 
 ```
 reborn-ui (pages, diagnostics, screens)   ← typed models only, no I/O
@@ -67,29 +65,3 @@ Y2Linux platform services → kernel → hardware
 | Export, health, network check, benchmarks | `PlatformTask::{Export, Health, NetworkCheck, StorageBenchmark, LibraryBenchmark}` |
 | Bluetooth PCM lease (codec-switch exclusion) | `bluetooth::playback_pcm_lease` |
 | Application readiness, maintenance gate, splash evidence | `contract::{application_ready, maintenance_pending, splash_evidence}` |
-
-## Migration table
-
-| Old direct access | Old owner | New API | Migrated | Justified exception |
-| --- | --- | --- | --- | --- |
-| `y2-platform status/capabilities/health/...` JSON in UI (`platform.rs`, 1,014 lines) | reborn-ui | `client::snapshot` → typed `PlatformSnapshot` + `DiagnosticSection` | Yes | — |
-| Two `dashboard::Dashboard` workers (observer + operations) | app | One `client::Client` | Yes | — |
-| `power::status()` JSON → `power_view()` in app | app | `power::battery` → `BatteryState` | Yes | — |
-| `/run/y2/shutdown.json` id string | reborn-platform | `power::shutdown_intent` → `ShutdownIntent` (restart, low battery) | Yes | — |
-| `/data/system/platform/maintenance-pending` | app main | `contract::maintenance_pending` | Yes | — |
-| `/run/reborn-splash/events.jsonl` | app main | `contract::splash_evidence` | Yes | — |
-| `/run/wpa_supplicant/global` probe | app diagnostics | `wifi::service_available` | Yes | — |
-| `/etc/y2linux/platform-contract`, `/run/y2/bt-pcm.lock`, `bt-codec-uncertain.json` | reborn-audio | `bluetooth::playback_pcm_lease` | Yes | — |
-| Wi-Fi readiness strings rendered as labels | app | `wifi::problem` → `WifiProblem`; `wifi_view` | Yes | — |
-| BlueZ/BlueALSA status serialized into `m.platform.bluetooth` | app | `bluetooth_view`, `Status::diagnostic_facts`, `Status::codec_choices` | Yes | — |
-| Audio pipeline JSON in `m.platform.audio` | app | `audio_facts` → `Fact` list (Diagnostics only) | Yes | Application-owned observation |
-| evdev `/dev/input`, `/sys/class/input` | reborn-platform | unchanged, plus `evdev_monotonic_clock` | Already behind platform | — |
-| `/proc` and `/sys` in diagnostic snapshots | reborn-observability | unchanged | — | Standard Linux self/kernel identity for bundles |
-| `/proc/self/mountinfo`, `/proc/self/fd` | reborn-library | unchanged | — | Standard Linux; scanner source identity |
-| `/dev/kmsg`, `/proc/self/status` | app main | unchanged | — | Standard Linux diagnostic bundle content |
-| `/dev/dri/card*`, `/run/reborn-splash/control.sock` | reborn-graphics (C) | unchanged | — | Reborn owns the display; the splash handoff is the agreed protocol |
-| `/usr/lib/reborn/libreborn_media.so` | reborn-media | unchanged | — | Application-owned file |
-
-Before: 11 Y2-specific accesses outside the platform crate plus the UI's
-raw-JSON projection. After: 0 outside the platform crate; 9 standard-Linux
-or application-owned exceptions, each listed in the guard with its reason.

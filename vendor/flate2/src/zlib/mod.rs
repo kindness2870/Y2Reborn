@@ -4,8 +4,10 @@ pub mod write;
 
 #[cfg(test)]
 mod tests {
-    use std::io;
-    use std::io::prelude::*;
+    use crate::io;
+    use crate::io::{Read, Write};
+    use alloc::string::ToString;
+    use alloc::vec::Vec;
 
     use rand::{rng, Rng};
 
@@ -64,6 +66,74 @@ mod tests {
         r.read_to_end(&mut ret).unwrap();
         assert_eq!(ret, real);
         assert_eq!(r.total_in(), result_len as u64);
+    }
+
+    #[cfg(all(
+        not(any(feature = "any_zlib", feature = "miniz_oxide")),
+        feature = "sirocco"
+    ))]
+    mod sirocco {
+        use super::*;
+
+        struct OpenStream<'a>(Option<&'a [u8]>);
+
+        impl Read for OpenStream<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                match &mut self.0 {
+                    Some(input) if input.is_empty() => Err(io::ErrorKind::WouldBlock.into()),
+                    Some(input) => input.read(buf),
+                    None => Ok(0),
+                }
+            }
+        }
+
+        #[test]
+        fn read_decoder_drains_pending_output_before_refill() {
+            let mut input = vec![b'a'; 64 * 1024];
+            input[32 * 1024..].fill(b'b');
+            let mut encoder = write::ZlibEncoder::new(Vec::new(), Compression::default());
+            encoder.write_all(&input).unwrap();
+            let compressed = encoder.finish().unwrap();
+
+            let mut decoder = read::ZlibDecoder::new(OpenStream(Some(&compressed)));
+            let mut decoded = vec![0; input.len()];
+            let (first, second) = decoded.split_at_mut(32 * 1024);
+            assert_eq!(decoder.read(first).unwrap(), first.len());
+            assert_eq!(decoder.total_in(), compressed.len() as u64);
+            assert_eq!(decoder.read(second).unwrap(), second.len());
+            assert_eq!(decoder.read(&mut [0]).unwrap(), 0);
+            assert_eq!(decoded, input);
+        }
+
+        #[test]
+        fn read_encoder_drains_pending_output_before_refill() {
+            let input = vec![b'a'; u16::MAX as usize];
+            let mut encoder = read::ZlibEncoder::new(OpenStream(Some(&input)), Compression::none());
+            let mut compressed = Vec::new();
+            let mut buf = [0; 1024];
+            loop {
+                match encoder.read(&mut buf) {
+                    Ok(n) => {
+                        assert_ne!(n, 0, "the source is still open");
+                        compressed.extend_from_slice(&buf[..n]);
+                    }
+                    Err(e) => {
+                        assert_eq!(e.kind(), io::ErrorKind::WouldBlock);
+                        break;
+                    }
+                }
+            }
+            // The zlib header and the complete stored block precede WouldBlock.
+            assert_eq!(compressed.len(), 2 + 5 + input.len());
+
+            encoder.get_mut().0 = None;
+            encoder.read_to_end(&mut compressed).unwrap();
+            let mut decoded = Vec::new();
+            read::ZlibDecoder::new(compressed.as_slice())
+                .read_to_end(&mut decoded)
+                .unwrap();
+            assert_eq!(decoded, input);
+        }
     }
 
     #[test]
@@ -128,6 +198,75 @@ mod tests {
             Ok(_) => panic!("Expected an error to be returned!"),
             Err(e) => assert_eq!(e.kind(), io::ErrorKind::InvalidInput),
         }
+    }
+
+    #[test]
+    fn rejects_incomplete_stream() {
+        let mut encoder = write::ZlibEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(b"hello").unwrap();
+        let compressed = encoder.finish().unwrap();
+
+        for end in compressed.len() - 4..compressed.len() {
+            let mut decoder = read::ZlibDecoder::new(&compressed[..end]);
+            let error = crate::io::copy(&mut decoder, &mut crate::io::sink()).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
+            assert_eq!(error.to_string(), "incomplete deflate stream");
+        }
+    }
+
+    #[test]
+    fn write_decoder_rejects_incomplete_stream() {
+        let mut encoder = write::ZlibEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(b"hello").unwrap();
+        let compressed = encoder.finish().unwrap();
+
+        for end in 0..compressed.len() {
+            let truncated = &compressed[..end];
+
+            let mut decoder = write::ZlibDecoder::new(Vec::new());
+            decoder.write_all(truncated).unwrap();
+            assert_incomplete(decoder.finish().unwrap_err());
+
+            let mut decoder = write::ZlibDecoder::new(Vec::new());
+            decoder.write_all(truncated).unwrap();
+            assert_incomplete(decoder.try_finish().unwrap_err());
+            decoder
+                .reset(Vec::new())
+                .expect("decoder should reset after an incomplete stream");
+        }
+
+        let mut decoder = write::ZlibDecoder::new(Vec::new());
+        decoder.write_all(&compressed).unwrap();
+        decoder.try_finish().unwrap();
+        decoder.try_finish().unwrap();
+        assert_eq!(
+            decoder.finish().unwrap(),
+            b"hello",
+            "finishing an already finished decoder should not change its output"
+        );
+
+        fn assert_incomplete(error: io::Error) {
+            assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
+            assert_eq!(error.to_string(), "incomplete deflate stream");
+        }
+    }
+
+    #[test]
+    fn write_decoder_reset_drains_pending_output() {
+        let input = vec![b'a'; 32 * 1024 + 1];
+        let mut encoder = write::ZlibEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(&input).unwrap();
+
+        let mut decoder = write::ZlibDecoder::new(Vec::new());
+        decoder.write_all(&encoder.finish().unwrap()).unwrap();
+        let output = decoder
+            .reset(Vec::new())
+            .expect("decoder should reset after draining pending output");
+
+        assert!(
+            output == input,
+            "reset should preserve all decoder output byte-for-byte"
+        );
     }
 
     #[test]

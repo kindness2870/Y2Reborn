@@ -1,6 +1,7 @@
 //! Skin packages on disk: finding them and reading their files for the pure
 //! compiler in `reborn_ui::skin`. Every file a skin names must resolve (after
 //! symbolic links) to a regular file inside its own folder.
+use reborn_store::install;
 use reborn_ui::skin::{self, Files, Skin, SkinInfo, MANIFEST, MANIFEST_MAX, MAX_SKINS};
 use std::{
     fs,
@@ -36,9 +37,22 @@ fn manifest(dir: &Path) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| format!("{MANIFEST} is not UTF-8 text"))
 }
 
+/// The skins in the system.
+pub const SHIPPED: &str = "/usr/share/reborn/skins";
+
 /// Skins found in `roots`, in name order. A folder name seen in an earlier
 /// root hides the same name later (the shipped skins come first).
 pub fn scan(roots: &[PathBuf]) -> Vec<SkinInfo> {
+    scan_over(roots, Path::new(SHIPPED))
+}
+
+/// A skin of the store takes the place of the `shipped` one unless that is newer.
+fn updates(dir: &Path, there: &Path, shipped: &Path) -> bool {
+    there.starts_with(shipped)
+        && install::receipt(dir).is_some_and(|r| r.revision >= install::shipped_revision(there))
+}
+
+fn scan_over(roots: &[PathBuf], shipped: &Path) -> Vec<SkinInfo> {
     let mut out: Vec<SkinInfo> = vec![];
     for root in roots {
         let Ok(entries) = fs::read_dir(root) else {
@@ -54,11 +68,16 @@ pub fn scan(roots: &[PathBuf]) -> Vec<SkinInfo> {
             let Some(id) = dir.file_name().and_then(|n| n.to_str()).map(str::to_owned) else {
                 continue;
             };
-            if !skin::valid_id(&id) || out.iter().any(|s| s.id == id) || out.len() >= MAX_SKINS {
+            if !skin::valid_id(&id) || !dir.join(MANIFEST).is_file() {
                 continue;
             }
-            if !dir.join(MANIFEST).is_file() {
-                continue;
+            match out.iter().position(|s| s.id == id) {
+                Some(at) if updates(&dir, &out[at].dir, shipped) => {
+                    out.remove(at);
+                }
+                Some(_) => continue,
+                None if out.len() >= MAX_SKINS => continue,
+                None => {}
             }
             let text = manifest(&dir);
             out.push(skin::describe(
@@ -118,6 +137,29 @@ pub fn load(dir: &Path, id: &str, decode: Decode) -> Result<Skin, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_store_skin_stands_for_the_shipped_one_unless_that_is_newer() {
+        let t = temp("override");
+        let (shipped, mine) = (t.0.join("system"), t.0.join("Skins"));
+        let put = |root: &Path, name: &str, note: &str, revision: u32| {
+            let dir = root.join("neon");
+            fs::create_dir_all(&dir).unwrap();
+            let text = format!(r#"{{"format": 1, "name": "{name}"}}"#);
+            fs::write(dir.join(MANIFEST), text).unwrap();
+            let text = format!(r#"{{"id": "neon", "revision": {revision}}}"#);
+            fs::write(dir.join(note), text).unwrap();
+        };
+        let roots = [shipped.clone(), mine.clone()];
+        let shown = || scan_over(&roots, &shipped)[0].name.clone();
+        put(&shipped, "Shipped", "listing.json", 2);
+        put(&mine, "Mine", "notes.txt", 9);
+        assert_eq!(shown(), "Shipped", "a copy by hand stays hidden, as ever");
+        put(&mine, "Mine", "store.json", 2);
+        assert_eq!(shown(), "Mine");
+        put(&shipped, "Shipped", "listing.json", 3);
+        assert_eq!(shown(), "Shipped");
+    }
 
     struct Temp(PathBuf);
     impl Drop for Temp {
@@ -183,7 +225,7 @@ mod tests {
         };
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skins");
         let found = scan(&[root]);
-        assert_eq!(found.len(), 22);
+        assert_eq!(found.len(), 14);
         for info in found {
             let skin = load(&info.dir, &info.id, &png).unwrap();
             assert!(skin.warnings.is_empty(), "{}: {:?}", info.id, skin.warnings);

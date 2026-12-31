@@ -1,0 +1,18 @@
+WARNING: THIS SKIN IS AI GENERATED
+===================================
+
+Every file in this repository was written by an AI coding agent
+(Buffy / Freebuff, model DeepSeek V4.1 Flash) under the direction of
+the maintainer, remlap.
+
+This includes skin.json, the images, the README, the screenshots and
+the commit messages.
+
+The skin was tested on a real Y2Reborn device, but not every page and
+not every setting was checked. Expect rough edges.
+
+Review the code and try the skin at your own risk before you use it
+on your daily device.
+
+If you did not know this was AI generated, read the README. It says
+so too.

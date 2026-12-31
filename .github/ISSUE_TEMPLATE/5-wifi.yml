@@ -88,10 +88,11 @@ body:
       label: Error report
       description: |
         Right after it happens: Settings → System → Error Reports → **Send Report Now**, then paste the **Install ID**
+        and, if the page shows one, the report's **Code**,
         shown on that page. Without Wi-Fi: **Save Report** and attach the file from the *Error Reports* folder under
         "Anything else". Reports hold no song titles, file names, Wi-Fi names or passwords
         ([what is in a report](https://github.com/SchulzCode/Y2Linux/blob/main/docs/ERROR-REPORTS.md)).
-      placeholder: Install ID, "attached", or why not (e.g. the player won't start)
+      placeholder: Install ID and code, "attached", or why not (e.g. the player won't start)
     validations:
       required: true
   - type: textarea

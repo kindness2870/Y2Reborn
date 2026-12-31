@@ -2,7 +2,6 @@ use crate::off64_t;
 use crate::prelude::*;
 
 pub type wchar_t = c_uint;
-pub type time_t = c_long;
 
 pub type clock_t = c_long;
 pub type fsblkcnt_t = c_ulong;
@@ -10,7 +9,6 @@ pub type fsfilcnt_t = c_ulong;
 pub type ino_t = c_ulong;
 pub type off_t = c_long;
 pub type pthread_t = c_ulong;
-pub type suseconds_t = c_long;
 
 pub type nlink_t = c_uint;
 pub type blksize_t = c_long;
@@ -18,8 +16,6 @@ pub type blkcnt_t = c_long;
 
 pub type fsblkcnt64_t = u64;
 pub type fsfilcnt64_t = u64;
-pub type __u64 = c_ulonglong;
-pub type __s64 = c_longlong;
 
 s! {
     pub struct cmsghdr {
@@ -44,14 +40,14 @@ s! {
 
     pub struct stat {
         pub st_dev: c_ulonglong,
-        __pad1: c_ushort,
+        __pad1: Padding<c_ushort>,
         pub st_ino: crate::ino_t,
         pub st_mode: crate::mode_t,
         pub st_nlink: crate::nlink_t,
         pub st_uid: crate::uid_t,
         pub st_gid: crate::gid_t,
         pub st_rdev: c_ulonglong,
-        __pad2: c_ushort,
+        __pad2: Padding<c_ushort>,
         pub st_size: off_t,
         pub st_blksize: crate::blksize_t,
         pub st_blocks: crate::blkcnt_t,
@@ -61,14 +57,14 @@ s! {
         pub st_mtime_nsec: c_long,
         pub st_ctime: crate::time_t,
         pub st_ctime_nsec: c_long,
-        __unused4: c_ulong,
-        __unused5: c_ulong,
+        __unused4: Padding<c_ulong>,
+        __unused5: Padding<c_ulong>,
     }
 
     pub struct stat64 {
         pub st_dev: c_ulonglong,
-        pub __pad1: c_uint,
-        pub __st_ino: crate::ino_t,
+        __pad1: Padding<c_uint>,
+        __st_ino: crate::ino_t,
         pub st_mode: crate::mode_t,
         pub st_nlink: crate::nlink_t,
         pub st_uid: crate::uid_t,
@@ -153,10 +149,10 @@ s! {
         pub f_ffree: u64,
         pub f_favail: u64,
         pub f_fsid: c_ulong,
-        __f_unused: c_int,
+        __f_unused: Padding<c_int>,
         pub f_flag: c_ulong,
         pub f_namemax: c_ulong,
-        __f_spare: [c_int; 6],
+        __f_spare: Padding<[c_int; 6]>,
     }
 
     pub struct sigset_t {
@@ -183,13 +179,6 @@ s! {
         pub c_ospeed: crate::speed_t,
     }
 
-    pub struct siginfo_t {
-        pub si_signo: c_int,
-        pub si_errno: c_int,
-        pub si_code: c_int,
-        pub _pad: [c_int; 29],
-    }
-
     pub struct stack_t {
         pub ss_sp: *mut c_void,
         pub ss_flags: c_int,
@@ -203,44 +192,47 @@ s! {
         pub cuid: crate::uid_t,
         pub cgid: crate::gid_t,
         pub mode: c_ushort,
-        __pad1: c_ushort,
+        __pad1: Padding<c_ushort>,
         pub __seq: c_ushort,
-        __pad2: c_ushort,
-        __unused1: c_ulong,
-        __unused2: c_ulong,
+        __pad2: Padding<c_ushort>,
+        __unused1: Padding<c_ulong>,
+        __unused2: Padding<c_ulong>,
     }
 
     pub struct msqid_ds {
         pub msg_perm: crate::ipc_perm,
         pub msg_stime: crate::time_t,
-        __unused1: c_ulong,
+        __unused1: Padding<c_ulong>,
         pub msg_rtime: crate::time_t,
-        __unused2: c_ulong,
+        __unused2: Padding<c_ulong>,
         pub msg_ctime: crate::time_t,
-        __unused3: c_ulong,
+        __unused3: Padding<c_ulong>,
         pub __msg_cbytes: c_ulong,
         pub msg_qnum: crate::msgqnum_t,
         pub msg_qbytes: crate::msglen_t,
         pub msg_lspid: crate::pid_t,
         pub msg_lrpid: crate::pid_t,
-        __unused4: c_ulong,
-        __unused5: c_ulong,
+        __unused4: Padding<c_ulong>,
+        __unused5: Padding<c_ulong>,
     }
 
     pub struct shmid_ds {
         pub shm_perm: crate::ipc_perm,
         pub shm_segsz: size_t,
         pub shm_atime: crate::time_t,
-        __unused1: c_ulong,
+        #[cfg(not(uclibc32_time64))]
+        __unused1: Padding<c_ulong>,
         pub shm_dtime: crate::time_t,
-        __unused2: c_ulong,
+        #[cfg(not(uclibc32_time64))]
+        __unused2: Padding<c_ulong>,
         pub shm_ctime: crate::time_t,
-        __unused3: c_ulong,
+        #[cfg(not(uclibc32_time64))]
+        __unused3: Padding<c_ulong>,
         pub shm_cpid: crate::pid_t,
         pub shm_lpid: crate::pid_t,
         pub shm_nattch: crate::shmatt_t,
-        __unused4: c_ulong,
-        __unused5: c_ulong,
+        __unused4: Padding<c_ulong>,
+        __unused5: Padding<c_ulong>,
     }
 
     // FIXME(1.0) this is actually a union
@@ -512,10 +504,6 @@ pub const SIGXFSZ: c_int = 0x19;
 pub const SIG_BLOCK: c_int = 0;
 pub const SIG_SETMASK: c_int = 0x2;
 pub const SIG_UNBLOCK: c_int = 0x1;
-pub const SOCK_DGRAM: c_int = 0x2;
-pub const SOCK_NONBLOCK: c_int = 0o0004000;
-pub const SOCK_SEQPACKET: c_int = 0x5;
-pub const SOCK_STREAM: c_int = 0x1;
 
 pub const TAB1: c_int = 0x800;
 pub const TAB2: c_int = 0x1000;

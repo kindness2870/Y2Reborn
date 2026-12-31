@@ -42,7 +42,7 @@
     ],
     "generator_ffmpeg_version": "9.0.2"
   },
-  "ffmpeg_required": "9.0.2",
+  "ffmpeg_required": "9.0.3",
   "files": {
     "aac.aac": {
       "bytes": 2614,

@@ -55,14 +55,14 @@ pub const BOOT_PHASES: &[BootPhase] = &[
     phase("media_setup_90", "Moving your old files", 231),
     phase("media_setup_100", "Internal Storage ready", 234),
     phase("rc_time", "Setting the clock", 240),
-    phase("rc_power", "Starting power", 270),
+    phase("rc_power", "Starting power management", 270),
     phase("rc_bluetooth", "Starting Bluetooth", 300),
-    phase("rc_connectivity", "Starting connectivity", 330),
-    phase("rc_readiness", "Starting connectivity", 360),
-    phase("platform_ready", "Starting connectivity", 400),
-    phase("conn_factory", "Starting connectivity", 440),
-    phase("conn_calibration", "Starting connectivity", 480),
-    phase("conn_activated", "Starting connectivity", 520),
+    phase("rc_connectivity", "Starting network services", 330),
+    phase("rc_readiness", "Starting network services", 360),
+    phase("platform_ready", "Starting network services", 400),
+    phase("conn_factory", "Starting network services", 440),
+    phase("conn_calibration", "Starting network services", 480),
+    phase("conn_activated", "Starting network services", 520),
     phase("conn_wifi_wait", "Starting Wi-Fi", 540),
     phase("conn_wifi", "Starting Wi-Fi", 600),
     phase("conn_bluetooth_wait", "Starting Bluetooth", 620),
@@ -73,7 +73,7 @@ pub const BOOT_PHASES: &[BootPhase] = &[
     phase("storage_ready", "Loading music library", 800),
     phase("library_workers_ready", "Starting audio", 850),
     phase("core_services_ready", "Starting audio", 880),
-    phase("audio_ready", "Starting connectivity", 910),
+    phase("audio_ready", "Starting network services", 910),
     phase("radio_workers_ready", "Starting Reborn", 940),
     phase("runtime_ready", "Starting Reborn", 970),
     phase("ready", "Starting Reborn", 1000),
@@ -99,9 +99,9 @@ pub const BOOT_FAILURES: &[BootFailure] = &[
     failure("rescue_s1", "Storage not found (S1)"),
     failure("rescue_s2", "Player data damaged (S2)"),
     failure("rescue_s3", "System files damaged (S3)"),
-    failure("rescue_u1", "Update unfinished (U1)"),
+    failure("rescue_u1", "Update incomplete (U1)"),
     failure("rescue_b1", "Startup error (B1)"),
-    failure("timeout", "Start took too long (T1)"),
+    failure("timeout", "Startup timed out (T1)"),
     failure("reborn", "Reborn didn't start (R1)"),
 ];
 /// The milestones that mean startup cannot continue.
@@ -118,7 +118,7 @@ pub const BOOT_FAILURE_TOKENS: &[&str] = &[
 pub const BOOT_FAILURE_LABELS: [&str; 3] = [
     "Couldn't Start",
     "Hold Power for 10 seconds,",
-    "then turn it on again.",
+    "then turn it back on.",
 ];
 /// The status line of the last phase; the dissolve into the UI keeps it.
 pub const BOOT_FINAL_LABEL: &str = "Starting Reborn";
@@ -441,7 +441,7 @@ fn low_battery_screen(c: &mut Canvas, opacity: f32) {
     c.text_center(
         240.,
         232. + Face::R13.mid_offset(),
-        "Your place is saved. Charge to continue.",
+        "Your place is saved. Charge the player to continue.",
         Face::R13,
         fade(color::MUTED, opacity),
     );

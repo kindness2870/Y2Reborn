@@ -24,21 +24,23 @@ end lists everything a skin can use.
 
 ## Install a skin
 
+The easy way: **Settings → Skins → Get Skins** on the player, over Wi-Fi. To copy one from a computer:
+
 1. Connect the player to your computer.
 2. Make a folder named **`Skins`** on **Internal Storage** or on the **SD card**, if there isn't one yet. Internal
    Storage may look empty on the computer at first: that is normal, just make the folder there. (A folder named
    `Themes`, its old name, works too.)
 3. Copy the skin's folder into it, so that its `skin.json` ends up at, for example,
    `Internal Storage/Skins/Ember/skin.json`.
-4. On the player: **Settings → Display & Skin → Skin**, then pick it. It applies at once and is remembered.
+4. On the player: **Settings → Skins**, then pick it. It applies at once and is remembered.
 
-The Skin list is read again every time you open it, so after changing `skin.json` just open **Settings → Display & Skin → Skin**
+The Skin list is read again every time you open it, so after changing `skin.json` just open **Settings → Skins**
 again and pick your skin once more to see the change. A skin with a problem shows greyed out with the reason;
 see [When something goes wrong](#when-something-goes-wrong).
 
 ## The fastest start: change a shipped skin
 
-Reborn comes with 22 skins, and each is a complete example. The easiest way to make your own is to copy one and
+Reborn comes with 14 skins, and each is a complete example. The easiest way to make your own is to copy one and
 change it:
 
 1. Download a skin folder from [`skins/`](https://github.com/SchulzCode/Y2Reborn/tree/main/skins) on GitHub, for
@@ -168,6 +170,8 @@ Now a `list` screen, used for every list in Reborn: the main menu, your music, s
 ```
 
 - The **`list`** element shows `rows` rows of `row_height` pixels and scrolls by itself.
+  Two lists of the same rows may stand on one screen (Lowercase's Home shows the selected entry large above its
+  menu); the wheel then scrolls by the longer one.
 - **`row`** is drawn for every row and **`focused`** for the selected one. Inside a row, `x` and `y` count from the
   row's top-left corner.
 - `{screen}` is the screen's name ("Albums", "Settings"). It is empty on Home.
@@ -327,8 +331,7 @@ stretched fill would squeeze it into the filled part.
 
 **The volume where it belongs.** The `volume` layout knows the screen under it (`screen_now_playing` and the other
 `screen_` names) and whether the wheel or the buttons changed the volume (`volume_wheel`, `volume_buttons`).
-Classic, Nano Glass and the Minis show it in the progress bar's place on Now Playing, as an iPod does; Winamp leaves
-it out on Now Playing, which shows the volume already; Console turns it upright for the buttons.
+Classic shows it in the progress bar's place on Now Playing, as an iPod does; Console turns it upright for the buttons.
 
 **Your own icons.** `"icons"` swaps Reborn's icons for your pictures in `icon` and `indicators` elements: Pixel
 Quest and Bunny Bow draw Bluetooth, Wi-Fi, the computer and charging in pixels. A picture named `no_cover` stands in
@@ -345,9 +348,14 @@ For each screen, Reborn looks for the most specific layout your skin has, and fa
 2. its group: `list` for lists, `page` for pages with a heading or facts (About, Storage);
 3. Reborn's own layout, in your colours.
 
+**Settings** and the pages with your player's settings are always Reborn's newest: the rows on the left, what the
+row in focus is and does on the right. Reborn makes them from your `list` layout: its background and title bar,
+its highlight, its fonts and colours. You have nothing to do for them, and when Reborn's settings change, your
+skin has the change too. (Only a skin without a `list` layout is asked for these pages by their own name.)
+
 `home` falls back to `list`, so a skin with a `list` layout changes the main menu too unless it also has `home`.
 Some screens are always Reborn's, in your colours: pairing a Bluetooth device, installing an update, the Quick
-Menu, starting and turning off. Cover Flow, the equalizer and the keyboard use only their own name, never `list`.
+Menu, starting and turning off. Cover Flow and the keyboard use only their own name, never `list`.
 
 ## Checklist for a complete skin
 
@@ -370,7 +378,7 @@ its colours, which is fine.
 
 ## Testing your skin
 
-**On the player:** copy the folder into `Skins`, open **Settings → Display & Skin → Skin** and pick it. After each change, copy
+**On the player:** copy the folder into `Skins`, open **Settings → Skins** and pick it. After each change, copy
 `skin.json` again and pick the skin again. A skin with a mistake is greyed out with the reason.
 
 **On a computer** (for people comfortable with a terminal): Reborn's preview draws every screen in your skin,
@@ -386,18 +394,19 @@ python3 tools/preview/render_previews.py out/preview
 
 ## Sharing your skin
 
-- Share the whole folder (zipped is fine). Others install it the same way, into `Skins`.
-- Only include fonts and pictures you may share. Free fonts under the SIL Open Font License or similar are fine;
-  fonts that came with your computer usually are not. Put their licence files in the folder, and a `LICENSE.txt`
-  saying where your pictures come from.
-- Want your skin shipped with Reborn? Open an issue or pull request on
-  [Y2Reborn](https://github.com/SchulzCode/Y2Reborn) with the folder. It needs the [checklist](#checklist-for-a-complete-skin)
-  and licences that allow sharing, as Luna XP (contributed by eNKay) does.
+[Submit a skin](https://schulzcode.github.io/Y2Reborn/skins/submit.html): drop the folder on the page, answer three
+questions and hand it over on GitHub (a free account is enough). The page and then GitHub tell you what to fix, if anything.
+After a person has looked at it, it is in **Get Skins** on every player and in the
+[gallery](https://schulzcode.github.io/Y2Reborn/skins/).
+
+- Only include pictures and fonts you may share, and say where they come from. No copied logos or product pictures.
+- Pictures and fonts are saved anew on the way: they look the same, but notes hidden in them are gone.
+- For a new version, drag the new zip into a comment of your submission. Raise `version` in `skin.json`.
 
 ## When something goes wrong
 
 Reborn checks a skin when you pick it and names the first problem and where it is. The skin is then greyed out in
-**Settings → Display & Skin → Skin** and the player keeps its current look. If a chosen skin disappears (the SD card was taken out),
+**Settings → Skins** and the player keeps its current look. If a chosen skin disappears (the SD card was taken out),
 Reborn uses its own look until the skin is back.
 
 | The message says | What to do |
@@ -510,14 +519,14 @@ The screen names `screens` can use. Each falls back as described in
 | `now_playing` | Now Playing |
 | `list` | every list without its own layout |
 | `page` | pages with a heading or facts (About, Storage, Song Info…) |
-| `music`, `artists`, `albums`, `genres`, `songs`, `folders`, `album`, `artist`, `queue` | Music and its library screens; `queue` is Up Next |
-| `audiobooks`, `book` | Audiobooks and one book |
+| `music`, `artists`, `albums`, `genres`, `songs`, `folders`, `album`, `artist`, `queue` | Music and its library screens; `queue` is Up Next. `music` also draws the first page of Audiobooks, Podcasts and Videos, and `folders` their Folders |
+| `audiobooks`, `podcasts`, `videos`, `book` | the lists of Audiobooks, Podcasts and Videos; one book or episode |
 | `playlists`, `playlist`, `search` | Playlists, one playlist, Search |
 | `radio`, `radio_stations`, `radio_categories`, `radio_info` | Radio, a station list, countries or genres, Station Info |
 | `cover_flow` | Albums in Cover Flow (only this name): see [step 5](#step-5-cover-flow-and-square-covers) |
-| `equalizer` | the equalizer (only this name) |
-| `settings`, `wifi`, `bluetooth`, `sound`, `balance`, `playback`, `crossfade`, `output`, `headphone_level`, `dac_filter`, `display`, `theme`, `customize`, `home_menu`, `screen_off`, `library`, `computer` | Settings and its pages; `theme` is the Skin picker |
-| `updates`, `time_zone`, `date_time`, `error_reports`, `maintenance`, `about`, `storage`, `battery`, `sleep`, `service`, `diagnostics`, `diagnostic`, `value`, `song_info` | System pages and the service menu |
+| `equalizer` | the equalizer, [made from your `list`](#how-reborn-chooses-what-to-draw) |
+| `settings`, `wifi`, `bluetooth`, `sound`, `balance`, `playback`, `crossfade`, `output`, `headphone_level`, `dac_filter`, `display`, `theme`, `customize`, `home_menu`, `screen_off`, `library`, `computer` | Settings and its pages. All of them but `theme` (always Reborn's) and `computer` are [made from your `list`](#how-reborn-chooses-what-to-draw) |
+| `updates`, `time_zone`, `date_time`, `error_reports`, `maintenance`, `about`, `storage`, `battery`, `sleep`, `service`, `diagnostics`, `diagnostic`, `value`, `song_info` | System pages and the service menu; `updates`, `time_zone`, `date_time`, `error_reports` and `maintenance` are made from your `list` too, except for a page that is only a message |
 | `sheet` | menus and pickers that slide up over a screen |
 | `dialog` | questions such as "Reset settings?" (else `sheet`) |
 | `toast` | short messages at the top |
@@ -553,7 +562,7 @@ record at an angle. Round covers keep their corners in `bg`, so put them on a pl
 
 **Lists glide** when they scroll: the rows slide, and the focused row (highlight and text) lands at once and
 keeps still while they pass. Rows show only whole while they slide, so nothing slides over your title bar. Listeners who prefer
-rows that jump turn **Settings › Display & Skin › Smooth Scrolling** off.
+rows that jump turn **Settings › Buttons & Wheel › Scrolling › Smooth Scrolling** off.
 
 ### Text values
 
@@ -618,25 +627,35 @@ them white to take the element's colour, or give that element `"#FFFFFF"` to kee
 
 ### The shipped skins
 
-Reborn ships 22 skins in [`skins/`](https://github.com/SchulzCode/Y2Reborn/tree/main/skins): Classic (from Monty
-Anderson's y2k), Mono, Colour, Video, Nano Glass, Walkman, Terminal, Winamp, Paper, Big Type, Cassette, Neon Night,
-Zune, Bunny Bow, Pixel Quest, Gilded Grove, Mini Silver, Pink, Blue, Green and Gold, and Luna XP (contributed by
-eNKay). Mono, Colour, Video and Classic follow the click-wheel players from 2004 to 2009, one look each, and show
+Reborn ships 14 skins in [`skins/`](https://github.com/SchulzCode/Y2Reborn/tree/main/skins): Classic (from Monty
+Anderson's y2k), Mono, Tangerine, Terminal, Green Display, Paper, Big Type, Cassette, Neon Night,
+Lowercase, Bunny Bow, Pixel Quest, Gilded Grove and Luna XP (contributed by
+eNKay). Mono and Classic follow the click-wheel players from 2004 to 2009, one look each, and show
 song lengths on album pages (`{row_duration}`) and the seek screen (`scrub`). Each is a complete example to read and copy. Classic's pictures are
-made by `tools/assets/build_classic_skin.py` and most others by `tools/assets/build_skins.py`; Luna XP is written by
-hand.
+made by `tools/assets/build_classic_skin.py`, Neon Night, Lowercase, Tangerine and Green Display by
+`tools/assets/store_skins/`, and most others by `tools/assets/build_skins.py`; Luna XP is written by hand.
+
+Thirteen more are only in the store ([`store-skins/`](https://github.com/SchulzCode/Y2Reborn/tree/main/store-skins)):
+Platter, Departures, Comic, Full Bleed, Night Garden, Tuner, Grotesk, Orbit, Blueprint, Gazette, Stray, One Ink and
+Telemetry. Each has a layout of its own, made by one short file in `tools/assets/store_skins/`.
 
 Where to see the newer parts of the engine:
 
 | Feature | In |
 | --- | --- |
-| Sprite sheets (`frames`, `fps`) | Cassette (turning reels), Terminal (cursor), Pixel Quest (text-box arrow), Bunny Bow (sparkles), Gilded Grove (fireflies) |
+| Sprite sheets (`frames`, `fps`) | Cassette (turning reels), Terminal (cursor), Pixel Quest (text-box arrow), Bunny Bow (sparkles), Gilded Grove (fireflies), Stray (a cat's tail) |
 | `fill_mode` | Terminal (`tile`), Neon Night (`reveal`) |
-| `screen_` conditions in `volume` | Classic, Nano Glass, the Minis, Winamp |
+| `screen_` conditions in `volume` | Classic, Mono |
 | `icons` | Pixel Quest, Bunny Bow |
 | `angle`, `volume_wheel`, `no_cover` | the example skins Ember and Console |
+| `spin`; meters (`level`) | Platter, Orbit; Tuner, Green Display, Telemetry |
+| An accent that takes the cover's colour (`"accent": "cover"`) | One Ink, Full Bleed |
+| A figure at the tip of a bar (`fill_image` with `slice`) | Stray (a walking cat), Departures (a plane) |
+| `fill_mode: reveal` with a drawn bar | Night Garden (a vine that blooms), Orbit (a flight path), Neon Night (a skyline), Lowercase (a word) |
+| Tilted words and covers (`angle`) | Comic, Blueprint, Grotesk |
+| A Cover Flow of your own (a `list` with `rows` 1) | all thirteen, Neon Night, Tangerine and Green Display |
 | `spin`, meters (`level`), `output_` and `usb` conditions, Play All rows | the example skins Ember and Console |
-| `scroll`, `pan`, `source` `focused`, `{row_duration}`, the `scrub` and `storage_usage` screens | Poster; Classic, Video, Colour and Mono |
+| `scroll`, `pan`, `source` `focused`, `{row_duration}`, the `scrub` and `storage_usage` screens | Poster; Classic and Mono |
 
 `spin`, meters and those conditions need Beta 9.3.62 or later, the last row Beta 9.3.65. Up to Beta 9.3.64 a skin
 that uses anything its player does not know is greyed out and names it; `play_all` and `shuffle_all` pictures are

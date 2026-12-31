@@ -226,21 +226,27 @@ fn serve(stream: TcpStream, shared: &Shared) {
         return text(
             &mut out,
             "401 Unauthorized",
-            "Enter the code shown on the player",
+            "Enter the code on the player's screen.",
         );
     }
     if let Err(error) = route(&mut input, &mut out, &request, shared) {
         http::drain(&mut input, request.length);
         let (status, message) = match error.kind() {
             io::ErrorKind::NotFound => ("404 Not Found", "Not found".to_owned()),
-            io::ErrorKind::AlreadyExists => ("409 Conflict", "That name is taken".to_owned()),
-            io::ErrorKind::PermissionDenied | io::ErrorKind::InvalidInput => {
-                ("403 Forbidden", "That isn't allowed here".to_owned())
+            io::ErrorKind::AlreadyExists => (
+                "409 Conflict",
+                "An item with that name already exists.".to_owned(),
+            ),
+            io::ErrorKind::PermissionDenied | io::ErrorKind::InvalidInput => (
+                "403 Forbidden",
+                "You can't do that in this location.".to_owned(),
+            ),
+            io::ErrorKind::StorageFull => {
+                ("507 Insufficient Storage", "Storage is full.".to_owned())
             }
-            io::ErrorKind::StorageFull => ("507 Insufficient Storage", "No space left".to_owned()),
             io::ErrorKind::ReadOnlyFilesystem => (
                 "503 Service Unavailable",
-                "This storage can't be written right now".to_owned(),
+                "Can't save changes to this storage right now.".to_owned(),
             ),
             _ => (
                 "500 Internal Server Error",
@@ -258,7 +264,7 @@ fn enter(out: &mut TcpStream, request: &Request, shared: &Shared) {
         return text(
             out,
             "429 Too Many Requests",
-            "Too many wrong codes. Wait half a minute.",
+            "Too many incorrect attempts. Wait 30 seconds and try again.",
         );
     }
     if request.param("code") != shared.code {
@@ -266,11 +272,19 @@ fn enter(out: &mut TcpStream, request: &Request, shared: &Shared) {
         if wrong.0 >= WRONG_CODES {
             *wrong = (0, Some(Instant::now() + LOCKED));
         }
-        return text(out, "403 Forbidden", "That code isn't right");
+        return text(
+            out,
+            "403 Forbidden",
+            "Incorrect code. Check the player's screen and try again.",
+        );
     }
     *wrong = (0, None);
     let Ok(token) = random_hex(16) else {
-        return text(out, "500 Internal Server Error", "Couldn't start a session");
+        return text(
+            out,
+            "500 Internal Server Error",
+            "Couldn't connect. Enter the code again.",
+        );
     };
     let cookie = format!("Set-Cookie: {COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/");
     shared

@@ -4,7 +4,7 @@
 //! One JSON object per line in both directions ([`Message`] from the daemon).
 //!
 //! Requests describe a wanted state, never a step: a Connect while the daemon pages another headset
-//! replaces that wish instead of being refused as busy (docs/planning/BLUETOOTH-REIMPLEMENTATION-PLAN.md).
+//! replaces that wish instead of being refused as busy (docs/design/bluetooth.md).
 // SPDX-License-Identifier: MIT
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

@@ -16,6 +16,7 @@
 pub(crate) mod atlas;
 mod compile;
 mod draw;
+mod halves;
 
 use crate::{canvas::Icon, text::Face, theme};
 use serde::Deserialize;
@@ -623,6 +624,9 @@ pub(crate) enum El {
         y: f32,
         look: IndicatorLook,
     },
+    /// A row of the settings in two halves, and what stands beside them (`halves`).
+    Setting(Box<halves::Setting>),
+    Details(Box<halves::Panel>),
     Native {
         part: NativePart,
         dx: f32,
@@ -723,6 +727,8 @@ pub const LAYOUTS: &[&str] = &[
     "display",
     "customize",
     "audiobooks",
+    "podcasts",
+    "videos",
     "book",
     "service",
     "battery",
@@ -757,6 +763,8 @@ pub struct Skin {
     pub name: String,
     pub(crate) palette: Palette,
     pub(crate) layouts: HashMap<&'static str, Vec<Node>>,
+    /// The settings pages, made from the `list` layout (`halves`).
+    pub(crate) settings: Option<Vec<Node>>,
     pub(crate) fonts: Vec<atlas::Font>,
     /// Album covers keep square corners (`cover_shape`, Y2Reborn #100).
     pub square_covers: bool,
@@ -797,10 +805,10 @@ impl Skin {
     pub(crate) fn bg(&self) -> u32 {
         self.palette.bg
     }
-    /// Visible rows of the first list in `key`'s layout.
+    /// Visible rows of the longest list in `key`'s layout.
     pub(crate) fn list_rows(&self, key: &str) -> Option<usize> {
         fn find(nodes: &[Node]) -> Option<usize> {
-            nodes.iter().find_map(|n| match &n.el {
+            let rows = nodes.iter().filter_map(|n| match &n.el {
                 El::List {
                     rows,
                     source: ListSource::Rows,
@@ -808,7 +816,8 @@ impl Skin {
                 } => Some(*rows),
                 El::Group { children, .. } => find(children),
                 _ => None,
-            })
+            });
+            rows.max()
         }
         self.layouts.get(key).and_then(|l| find(l))
     }

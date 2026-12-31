@@ -404,7 +404,7 @@ impl Ui {
         match m.screen {
             Screen::Playlists => {
                 let mut rows = vec![Item::new("New Playlist", "pl_new")
-                    .with_secondary("Name it, then add songs from anywhere")];
+                    .with_secondary("Name your playlist, then add songs")];
                 let carried = self.playlists.carried.map(|c| c.to);
                 for (place, i) in self.playlist_order(m).into_iter().enumerate() {
                     let p = &self.playlists.lists[i];
@@ -875,7 +875,7 @@ impl Ui {
         self.flash(match (entries.len(), songs.len() - new.len()) {
             (1, 0) => format!("Added to {name}"),
             (n, 0) => format!("{n} songs added to {name}"),
-            (n, kept) => format!("{n} added to {name}, {kept} already in it"),
+            (n, kept) => format!("{n} added to {name} · {kept} already there"),
         });
         Effect::Playlist(Box::new(PlaylistRequest::Edit {
             path,

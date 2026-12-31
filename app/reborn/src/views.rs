@@ -102,11 +102,27 @@ pub(crate) fn wifi_view(s: &wifi::Status) -> WifiView {
     }
 }
 
+/// How long a restore after idle may stay unanswered before a state is taken at its word.
+const RESTORE_ANSWER: Duration = Duration::from_secs(5);
+
+/// A restore after idle is on its way. A state the daemon published before it got the request
+/// still says off (Wi-Fi's restore at the same wake makes it publish one): read it as wanted.
+pub(crate) fn hold_wanted(
+    restoring: &mut Option<Instant>,
+    s: &mut bluetooth::Status,
+    now: Instant,
+) {
+    match *restoring {
+        Some(since) if !s.wanted && now.duration_since(since) < RESTORE_ANSWER => s.wanted = true,
+        _ => *restoring = None,
+    }
+}
+
 /// Present one Bluetooth observation in product terms.
 pub(crate) fn bluetooth_view(s: &bluetooth::Status) -> BluetoothView {
     BluetoothView {
         available: s.available,
-        powered: s.powered,
+        powered: s.switched_on(),
         scan: s.scan.clone(),
         devices: s
             .devices

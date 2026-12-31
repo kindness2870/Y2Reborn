@@ -125,7 +125,9 @@ fn y2_specific_access_stays_behind_the_platform_client() {
                 && !name.starts_with("crates/reborn-library")
                 && !name.starts_with("crates/reborn-graphics")
                 && !name.starts_with("crates/reborn-observability")
-                && !name.starts_with("crates/reborn-control");
+                && !name.starts_with("crates/reborn-control")
+                // The skin store's one download path: plain HTTPS through curl, nothing of the Y2.
+                && name != "crates/reborn-store/src/fetch.rs";
             if ui_or_app && code.contains("Command::new") {
                 violations.push(format!(
                     "{name}:{}: subprocess outside platform: {}",

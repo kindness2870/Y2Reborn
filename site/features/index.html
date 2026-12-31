@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Features · Reborn</title>
+<meta name="description" content="Everything Reborn does on the Innioasis Y2: library, playback, Bluetooth, Wi-Fi, radio, audiobooks, video and performance.">
+<meta name="theme-color" content="#06070a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2306070a'/%3E%3Cpath d='M5 17c3-5 5 5 8 0s5 5 8 0 4 3 6 0' fill='none' stroke='%236ea0ff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="../" aria-label="Reborn, start page">
+    <svg viewBox="0 0 44 16" aria-hidden="true"><path d="M2 8c4-7 7 7 11 0s7 7 11 0 7 7 11 0 5 3 7 0"/></svg>
+    <span>Reborn</span>
+  </a>
+  <nav aria-label="Site">
+    <a href="../features/" aria-current="page">Features</a>
+    <a href="../skins/">Skins</a>
+    <a href="../apps/">Apps</a>
+    <a href="../make/">Make</a>
+    <a href="../#install">Install</a>
+  </nav>
+  <a class="button small" href="https://github.com/SchulzCode/Y2Linux/releases/latest">Download</a>
+</header>
+<main class="wide">
+<section class="top">
+  <p class="eyebrow">Features</p>
+  <h1>Everything Reborn does.</h1>
+  <p class="lead">Music, books, radio and films, all steered with the click wheel. Pick a topic or scroll through.</p>
+  <nav class="jump" aria-label="On this page"><a href="#music">Library</a><a href="#listen">Playback</a><a href="#wireless">Bluetooth and Wi-Fi</a><a href="#more">Radio and books</a><a href="#video">Videos</a><a href="#controls">Controls</a><a href="#details">Performance</a><a href="#platform">Y2Linux</a></nav>
+</section>
+
+<section class="feature" id="music">
+  <div class="copy">
+    <p class="eyebrow">Music library</p>
+    <h2>Find the album you’re thinking of.</h2>
+    <p>Remember the cover but forgot the title? Flip through Cover Flow or switch to a grid. Reborn picks up artwork from your files or the album folder.</p>
+    <ul>
+      <li>Browse artists, albums, songs, genres and folders on Internal Storage and your SD card. Spin the wheel faster to jump between letters.</li>
+      <li><strong>Search</strong> finds music, playlists, podcasts and videos as you type.</li>
+      <li>Choose <strong>Play Next</strong> to hear an album after this song, or <strong>Add to Queue</strong> to save it for later. Reorder tracks in <strong>Up Next</strong>.</li>
+      <li>Mark favourites with the heart. Create playlists on the player or bring your own <code>.m3u</code> and <code>.m3u8</code> files.</li>
+    </ul>
+  </div>
+  <div class="shots three">
+    <figure><img loading="lazy" src="../img/albums.png" width="480" height="360" alt="Albums as Cover Flow"><figcaption>Cover Flow</figcaption></figure>
+    <figure><img loading="lazy" src="../img/search-results.png" width="480" height="360" alt="Search results across artists, albums and songs"><figcaption>Search</figcaption></figure>
+    <figure><img loading="lazy" src="../img/up-next.png" width="480" height="360" alt="The Up Next queue"><figcaption>Up Next</figcaption></figure>
+  </div>
+</section>
+
+<section class="feature flip" id="listen">
+  <div class="copy">
+    <p class="eyebrow">Playback and sound</p>
+    <h2>Hear the whole concert.</h2>
+    <p>With gapless playback, you hear the applause carry from one track into the next. For a mix, set a crossfade of up to 12 seconds. Or try <strong>Shuffle Albums</strong> to play whole records in random order.</p>
+    <ul>
+      <li>The <strong>five-band EQ</strong> remembers your settings for the speaker, headphone jack and each Bluetooth device.</li>
+      <li>Choose from 48 <strong>AutoEq profiles</strong> for headphones and in-ear monitors, or import your own. You can also adjust balance, headphone level and the DAC filter or turn on <strong>Normalize Volume</strong>.</li>
+      <li>Hold <strong>Select</strong> on Now Playing and choose <strong>Lyrics</strong>. Reborn reads embedded lyrics or a matching <code>.lrc</code> file. Timed lines follow the song, and the screen stays on while you read.</li>
+      <li>Play FLAC, ALAC, MP3, AAC, Opus, Vorbis, WAV and more. Reborn accepts high-resolution files and resamples for wired playback at 44.1 kHz.</li>
+    </ul>
+  </div>
+  <div class="shots three">
+    <figure><img loading="lazy" src="../img/now-playing.png" width="480" height="360" alt="Now Playing with the cover, the progress wave and the next song"><figcaption>Now Playing</figcaption></figure>
+    <figure><img loading="lazy" src="../img/equalizer.png" width="480" height="360" alt="The five-band equalizer"><figcaption>Equalizer</figcaption></figure>
+    <figure><img loading="lazy" src="../img/eq-profiles.png" width="480" height="360" alt="The list of headphone profiles"><figcaption>Headphone profiles</figcaption></figure>
+  </div>
+</section>
+
+<section class="feature" id="wireless">
+  <div class="copy">
+    <p class="eyebrow">Bluetooth and Wi-Fi</p>
+    <h2>Add music from your phone.</h2>
+    <p>On your Y2, open <strong>Settings → Music &amp; Storage → Wi-Fi Share</strong>. Scan the QR code on a phone connected to the same Wi-Fi, then enter the six-digit code. Pick a folder on the player or SD card and upload your files.</p>
+    <ul>
+      <li><a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/WIFI-SHARE.md">Wi-Fi Share</a> works in a browser. Use a trusted network because transfers are unencrypted. Press <strong>Back</strong> to stop sharing.</li>
+      <li>For a whole library, USB is faster. Connect to Windows, macOS or Linux.</li>
+      <li>Connect <strong>Bluetooth</strong> headphones or speakers and Reborn switches to them. It selects SBC, AAC or LDAC automatically, or you can set a preference.</li>
+      <li>Sign in to <strong>Last.fm</strong> with a QR code. Reborn saves offline plays and submits them when you reconnect.</li>
+    </ul>
+  </div>
+  <div class="shots three">
+    <figure><img loading="lazy" src="../img/output.png" width="480" height="360" alt="Choosing where the sound goes"><figcaption>Sound output</figcaption></figure>
+    <figure><img loading="lazy" src="../img/update-downloading.png" width="480" height="360" alt="A software update downloading"><figcaption>Software update</figcaption></figure>
+    <figure><img loading="lazy" src="../img/wifi-share.png" width="480" height="360" alt="Wi-Fi Share on the player: a QR code, an address and a six-digit code"><figcaption>Wi-Fi Share</figcaption></figure>
+  </div>
+</section>
+
+<section class="feature flip" id="more">
+  <div class="copy">
+    <p class="eyebrow">Radio, audiobooks and podcasts</p>
+    <h2>Come back to the same chapter.</h2>
+    <p><strong>Audiobooks</strong> remember your place and speed for each book. Turn the wheel to set the speed from 0.5× to 2×, or set the sleep timer to stop after the chapter or book. You can assign buttons to skip chapters.</p>
+    <p>Copy episodes into a <code>Podcasts</code> folder or tag them with the genre <code>Podcast</code>. Open <strong>Continue</strong> to finish an episode.</p>
+    <p>For <strong>internet radio</strong>, browse popular stations on radio-browser.info, search by country or genre and save favourites. Station logos and song titles appear when available.</p>
+    <p><strong>FM radio</strong> works offline on compatible Y2 revisions. Wired headphones double as the antenna. First-generation units pick up only noise. <a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/FM-RADIO.md">Check FM support</a></p>
+  </div>
+  <div class="shots three">
+    <figure><img loading="lazy" src="../img/radio.png" width="480" height="360" alt="Radio with its two kinds: FM Radio and Internet Radio"><figcaption>Radio, on a Y2 with FM</figcaption></figure>
+    <figure><img loading="lazy" src="../img/fm-stations.png" width="480" height="360" alt="FM stations found by a search, by frequency"><figcaption>FM stations</figcaption></figure>
+    <figure><img loading="lazy" src="../img/now-playing-book.png" width="480" height="360" alt="An audiobook playing with its chapter"><figcaption>An audiobook</figcaption></figure>
+  </div>
+</section>
+
+<section class="feature" id="video">
+  <div class="copy">
+    <p class="eyebrow">Video · experimental</p>
+    <h2>Take a film with you.</h2>
+    <p>Copy a video to Internal Storage or your SD card. After the next scan, open <strong>Videos</strong> on Home. Reborn remembers where you stopped. You can also mark a film as watched.</p>
+    <ul>
+      <li>For a widescreen film, try a <strong>640×360 MP4</strong> with H.264 video and AAC audio. Larger files use more space on a player with a 480×360 screen.</li>
+      <li>Use embedded text subtitles or put <code>Film.srt</code> next to <code>Film.mp4</code>.</li>
+      <li>The Y2’s video chip handles H.264 and Xvid/DivX. Short 720p and 1080p H.264 test clips played without dropped frames on one Y2.</li>
+      <li>Convert H.265/HEVC and AV1 files before copying them.</li>
+    </ul>
+    <p class="note">Video support is still experimental. <a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/VIDEO.md">Check formats, conversion settings and test results</a></p>
+  </div>
+  <div class="shots two">
+    <figure><img loading="lazy" src="../img/videos.png" width="480" height="360" alt="The Videos list with a picture of each film"><figcaption>Video library on the Y2</figcaption></figure>
+    <figure><img loading="lazy" src="../img/film.png" width="480" height="360" alt="A test film playing full screen"><figcaption>Full-screen playback</figcaption></figure>
+  </div>
+</section>
+
+<section class="feature flip" id="controls">
+  <div class="copy">
+    <p class="eyebrow">Home and controls</p>
+    <h2>Set it up your way.</h2>
+    <ul>
+    <li>In <strong>Home &amp; Lists</strong>, choose what appears on Home, reorder shortcuts and turn Cover Flow on or off.</li>
+    <li>In <strong>Buttons &amp; Wheel</strong>, adjust scrolling, list wrapping, clicks and haptics.</li>
+    <li>Assign different actions to presses, holds and wheel turns in menus, on Now Playing and with the screen off. Choose <strong>Reborn Default</strong> to reset the controls.</li>
+    </ul>
+  </div>
+  <div class="shots two">
+    <figure><img loading="lazy" src="../img/settings.png" width="480" height="360" alt="Settings"><figcaption>Settings</figcaption></figure>
+    <figure><img loading="lazy" src="../img/quick-menu.png" width="480" height="360" alt="The quick menu"><figcaption>Quick Menu</figcaption></figure>
+  </div>
+</section>
+
+<section class="small" id="details">
+  <p class="eyebrow">Performance</p>
+  <h2>How does it handle 120,829 songs?</h2>
+  <p class="lead">The <a href="https://github.com/SchulzCode/Y2Linux/blob/docs-archive-2026-12/docs/validation/Y2-LINUX-1.0-BETA-8.39.md">library test</a> used mostly short, tagged MP3s on one Y2. The other figures come from separate tests on the same player. Results will vary with your files and hardware.</p>
+  <div class="stats">
+    <div class="stat"><strong>71 fps</strong><span>when spinning through albums in Cover Flow</span></div>
+    <div class="stat"><strong>20–50 ms</strong><span>to open lists or Search after waking the screen</span></div>
+    <div class="stat"><strong>≈1.6 mA</strong><span>estimated sleep current over 43 hours</span></div>
+    <div class="stat"><strong>25–30 MB/s</strong><span>copying files to Internal Storage over USB</span></div>
+    <div class="stat"><strong>15 s</strong><span>to install an update after the download finished</span></div>
+    <div class="stat"><strong>4.2 ms</strong><span>to decode one 720p H.264 frame in hardware</span></div>
+  </div>
+  <div class="tiles">
+    <div class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><h3>Speaker and haptics</h3><p>Play music through the built-in speaker and feel a light tick as you turn the wheel.</p></div>
+    <div class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></svg><h3>Quick Menu</h3><p>Hold Power for Wi-Fi, Bluetooth, brightness, the sleep timer, restart and power off.</p></div>
+    <div class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v13M8 19h8"/></svg><h3>Track titles</h3><p>See Chinese, Japanese and Korean characters alongside Latin text.</p></div>
+    <div class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg><h3>Faster rescans</h3><p>After the first scan, Reborn skips folders that haven’t changed.</p></div>
+    <div class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><h3>Folder browsing</h3><p>See filenames in order, even when your music has missing tags.</p></div>
+    <div class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg><h3>Automatic sleep</h3><p>Music keeps playing with the screen off. When the player is idle, it goes to sleep.</p></div>
+    <div class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 7v3M12 7v3"/></svg><h3>SD card repair</h3><p>If a card has filesystem errors, try <strong>Repair SD Card</strong> on the Y2.</p></div>
+    <div class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg><h3>Headphone controls</h3><p>Get a warning at high volume and choose an output level to suit your headphones.</p></div>
+    <div class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><h3>Update alerts</h3><p>Turn on notifications to hear about new releases over Wi-Fi.</p></div>
+    <div class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10v4M6 10v4"/></svg><h3>Battery Saver</h3><p>When the battery runs low, the screen dims and turns off sooner.</p></div>
+    <div class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l3 2M9 3h6"/></svg><h3>Sleep timer</h3><p>Set a duration or stop at the end of a song, chapter, book or queue.</p></div>
+    <div class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z"/></svg><h3>Light or dark</h3><p>Try Reborn Light for the same layout on a light background.</p></div>
+  </div>
+</section>
+
+<section class="platform" id="platform">
+  <p class="eyebrow">Y2Linux</p>
+  <h2>What runs on your Y2?</h2>
+  <p class="lead">Y2Linux is the operating system. It starts Reborn when you switch on your player and runs other apps when you open them. Both projects ship in one download.</p>
+  <div class="layers">
+    <div class="layer three">
+      <div><h3>Reborn</h3><p>The built-in music player. Change its appearance with a skin.</p></div>
+      <div><h3>Apps</h3><p>Install games and tools from the store or build your own.</p></div>
+      <div><h3>Start screens</h3><p>Choose what opens at startup. Install custom start screens from a folder.</p></div>
+    </div>
+    <div class="layer sdk"><div><h3>Software development kit (SDK)</h3><p>Building a game? Y2Linux already knows how to read the wheel, draw menus and play sounds. The SDK lets your app use those features, along with networking, file access and vibration.</p></div></div>
+    <div class="layer base"><div><h3>Y2Linux</h3><p>Runs the hardware and manages power, Bluetooth, Wi-Fi, storage, updates and permissions.</p></div></div>
+  </div>
+  <div class="actions">
+    <a class="button" href="https://github.com/SchulzCode/Y2Linux">Y2Linux on GitHub</a>
+    <a class="button ghost" href="https://github.com/SchulzCode/Y2Reborn">Reborn on GitHub</a>
+  </div>
+</section>
+
+<section class="next">
+  <h2>Ready to try it?</h2>
+  <div class="actions"><a class="button" href="../#install">Install Reborn</a><a class="button ghost" href="../skins/">Browse skins</a><a class="button ghost" href="../apps/">Browse apps</a></div>
+</section>
+</main>
+<footer>
+  <p><a href="../make/#skin">Make a skin</a> · <a href="../make/#app">Make an app</a> · <a href="../make/#guides">All guides</a> · <a href="https://github.com/SchulzCode/Y2Reborn/issues/new/choose">Report a problem</a></p>
+  <p><a href="https://github.com/SchulzCode/Y2Reborn">Y2Reborn</a> and <a href="https://github.com/SchulzCode/Y2Linux">Y2Linux</a> on GitHub · Reborn uses the MIT licence · Open Sans uses the SIL Open Font Licence.</p>
+</footer>
+<script src="../motion.js"></script>
+</body>
+</html>

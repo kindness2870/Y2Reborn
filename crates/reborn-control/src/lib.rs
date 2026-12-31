@@ -90,6 +90,10 @@ pub enum Command {
     Theme {
         id: Option<String>,
     },
+    /// The skin store: what it offers and holds, after `request` when there is one.
+    Store {
+        request: Option<reborn_core::skin_store::StoreRequest>,
+    },
     /// A headphone jack change as the kernel reports one (#28 speaker device
     /// tests); without `plugged`, only Reborn's view of the jack.
     Jack {

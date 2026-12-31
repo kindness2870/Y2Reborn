@@ -369,6 +369,42 @@ impl AppModel {
         true
     }
 
+    /// Keep Playing: songs that go on after the last one, as part of what plays. Returns how many
+    /// were added.
+    pub fn go_on_with(&mut self, tracks: Vec<Track>) -> usize {
+        let mut added = 0;
+        for track in tracks {
+            let Ok(id) = self.insert_queue_entry(self.queue.len(), track) else {
+                break;
+            };
+            self.queue_order.push(id);
+            self.queue_similar.push(id);
+            added += 1;
+        }
+        added
+    }
+
+    /// The last song ended with Repeat off: the queue stays as it is, at that song's end.
+    pub fn run_out(&mut self) {
+        self.queue_ran_out = self.current_entry_id().map(|id| (id, self.position_ms));
+    }
+
+    /// Play after the queue ran out (Y2Reborn #319): on to a song added since, else from the
+    /// first song again. `false` when it did not run out, or another place was chosen since.
+    pub fn continue_after_run_out(&mut self) -> bool {
+        let Some((id, end_ms)) = self.queue_ran_out.take() else {
+            return false;
+        };
+        if self.current_entry_id() != Some(id) || self.position_ms < end_ms {
+            return false;
+        }
+        if self.queue_position + 1 < self.queue.len() {
+            self.step(1)
+        } else {
+            self.wrap()
+        }
+    }
+
     /// The decoder went on from the last song to `id` near the start
     /// (gapless Repeat All).
     pub(crate) fn wrap_to(&mut self, id: QueueEntryId) {
@@ -957,6 +993,57 @@ mod tests {
         // Repeat One and stations have nothing after them.
         m.settings.repeat = RepeatMode::Track;
         assert!(m.upcoming(8).0.is_empty());
+    }
+
+    #[test]
+    fn play_after_the_queue_ran_out_starts_it_again() {
+        let ended = || {
+            let mut m = album(3);
+            assert!(!m.continue_after_run_out(), "nothing ran out yet");
+            m.queue_position = 2;
+            m.position_ms = 200_000;
+            m.run_out();
+            m
+        };
+        let mut m = ended();
+        assert!(m.continue_after_run_out());
+        assert_eq!((m.queue_position, m.position_ms), (0, 0));
+        assert!(!m.continue_after_run_out(), "only once");
+        // After a restart of the player as well.
+        let saved = serde_json::to_string(&ended()).unwrap();
+        let mut m: AppModel = serde_json::from_str(&saved).unwrap();
+        assert!(m.continue_after_run_out());
+        assert_eq!(m.queue_position, 0);
+        // A song added since is what plays next.
+        let mut m = ended();
+        m.insert_queue_entry(3, song(9)).unwrap();
+        assert!(m.continue_after_run_out());
+        assert_eq!((m.queue_position, m.position_ms), (3, 0));
+        // Back a song or back within the last one: Play continues there.
+        let mut m = ended();
+        m.step(-1);
+        assert!(!m.continue_after_run_out());
+        assert_eq!(m.queue_position, 1);
+        let mut m = ended();
+        m.position_ms = 100_000;
+        assert!(!m.continue_after_run_out());
+        assert_eq!((m.queue_position, m.position_ms), (2, 100_000));
+    }
+    #[test]
+    fn songs_that_go_on_are_part_of_the_source_until_another_queue() {
+        let mut m = album(3);
+        let before = m.queue_entry_ids.clone();
+        let more: Vec<Track> = album(2).queue;
+        assert_eq!(m.go_on_with(more.clone()), 2);
+        assert_eq!(m.queue.len(), 5);
+        assert_eq!(m.queue_similar.len(), 2);
+        assert!(m
+            .queue_similar
+            .iter()
+            .all(|id| !before.contains(id) && !m.is_queued(*id)));
+        assert_eq!(m.queue_order, m.queue_entry_ids);
+        m.replace_queue(more, 0).unwrap();
+        assert!(m.queue_similar.is_empty());
     }
 
     #[test]

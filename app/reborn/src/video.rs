@@ -7,13 +7,12 @@
 //! the screen stops it (the hardware decoder powers down); coming back starts it at the position
 //! the sound has reached.
 use crate::Runtime;
-use reborn_core::{PlaybackState, Screen};
+use reborn_core::{films::Films, PlaybackState, Screen};
 use reborn_media::Video;
 use reborn_observability::{Level, Observer};
 use reborn_platform::storage::{pin_track, PinnedTrack};
 use serde_json::json;
 use std::{
-    collections::BTreeMap,
     path::Path,
     sync::{Arc, Condvar, Mutex, MutexGuard},
     thread::JoinHandle,
@@ -333,56 +332,70 @@ impl Reader {
     }
 }
 
-/// Where each film was left, by its path: `state/videos.json`. A film starts there again.
+/// The film playing now, to note where it is (`reborn_core::films`).
 #[derive(Default)]
-struct Shelf {
-    places: BTreeMap<String, u64>,
-    loaded: bool,
-    /// The film playing now: its path, length and last position.
+struct Watching {
+    /// Its path, length and last position.
     playing: Option<(String, u64, u64)>,
 }
 
-impl Shelf {
-    /// A film is worth resuming once it ran ten seconds and while fifteen are left.
-    fn keep(position_ms: u64, length_ms: u64) -> bool {
-        position_ms >= 10_000 && position_ms + 15_000 < length_ms
-    }
+/// A playing film's place is noted this often: a battery that runs empty loses no more.
+const NOTE_EVERY_MS: u64 = 60_000;
 
-    fn load(&mut self, file: &Path) {
-        if !std::mem::replace(&mut self.loaded, true) {
-            self.places = std::fs::read(file)
-                .ok()
-                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-                .unwrap_or_default();
-        }
-    }
-
-    /// Note where `film` (path, length, position) is, or that no film plays. Returns the place
-    /// a film that starts now was left at, and writes the file when a film was left.
-    fn follow(&mut self, film: Option<(String, u64, u64)>, file: &Path) -> Option<u64> {
-        self.load(file);
-        let same = matches!((&self.playing, &film), (Some(a), Some(b)) if a.0 == b.0);
-        if same {
-            self.playing = film;
-            return None;
+impl Watching {
+    /// Note where `film` (path, length, position) is, or that no film plays. Returns the place a
+    /// film that starts now was left at.
+    fn follow(
+        &mut self,
+        film: Option<(String, u64, u64)>,
+        films: &mut Films,
+        now: i64,
+    ) -> Option<u64> {
+        if let (Some(before), Some(film)) = (&mut self.playing, &film) {
+            if before.0 == film.0 {
+                before.2 = film.2;
+                let noted = films.place(&film.0).unwrap_or(0);
+                if Films::keeps(film.2, film.1) && film.2.abs_diff(noted) >= NOTE_EVERY_MS {
+                    films.record(&film.0, film.1, film.2, now);
+                }
+                return None;
+            }
         }
         if let Some((path, length, position)) = self.playing.take() {
-            if Self::keep(position, length) {
-                self.places.insert(path, position);
-            } else {
-                self.places.remove(&path);
-            }
-            if let Ok(bytes) = serde_json::to_vec(&self.places) {
-                let _ = reborn_core::atomic_write(file, &bytes);
-            }
+            films.record(&path, length, position, now);
         }
         let resume = film.as_ref().and_then(|(path, length, position)| {
-            let left = *self.places.get(path)?;
-            (*position < 2_000 && Self::keep(left, *length)).then_some(left)
+            let left = films.place(path)?;
+            (*position < 2_000 && Films::keeps(left, *length)).then_some(left)
         });
         self.playing = film;
         resume
     }
+}
+
+fn read_json<T: serde::de::DeserializeOwned + Default>(file: &Path) -> T {
+    std::fs::read(file)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+/// The films' places as last saved.
+pub(crate) fn load_films(state: &Path) -> Films {
+    Films {
+        places: read_json(&state.join("videos.json")),
+        seen: read_json(&state.join("videos-seen.json")),
+        generation: 0,
+    }
+}
+
+fn save_films(state: &Path, films: &Films) -> Result<(), String> {
+    let write = |name: &str, bytes: Result<Vec<u8>, serde_json::Error>| {
+        let bytes = bytes.map_err(|e| e.to_string())?;
+        reborn_core::atomic_write(&state.join(name), &bytes).map_err(|e| e.to_string())
+    };
+    write("videos.json", serde_json::to_vec(&films.places))?;
+    write("videos-seen.json", serde_json::to_vec(&films.seen))
 }
 
 /// The film being shown, if any.
@@ -393,7 +406,7 @@ pub(crate) struct Player {
     failed: Option<i64>,
     /// The buffer of the picture shown before, handed back to the reader.
     spare: Option<Vec<u8>>,
-    shelf: Shelf,
+    watching: Watching,
 }
 
 impl Player {
@@ -513,10 +526,33 @@ impl Runtime {
             let path = t.path.to_string_lossy().into_owned();
             (path, t.duration_ms, self.model.position_ms)
         });
-        let file = self.root.join("state/videos.json");
-        if let Some(left) = player.shelf.follow(film, &file) {
+        let films = &mut self.model.library.films;
+        let resume = player.watching.follow(film, films, crate::books::now());
+        self.write_films();
+        if let Some(left) = resume {
             self.seek_by(left as i64 - self.model.position_ms as i64);
         }
+    }
+
+    /// Write the films' places when they changed.
+    pub(crate) fn write_films(&mut self) {
+        let films = &self.model.library.films;
+        if films.generation == self.films_written {
+            return;
+        }
+        // Not tried again until the next change: a full storage is not written to on every pass.
+        self.films_written = films.generation;
+        if let Err(error) = save_films(&self.root.join("state"), films) {
+            self.log.emit(
+                Level::Warn,
+                "video",
+                "films_write_failed",
+                "Film progress could not be saved",
+                None,
+                json!({"error":error}),
+            );
+        }
+        self.dirty.mark_render();
     }
 
     fn show_film(&mut self, player: &mut Player) {
@@ -665,27 +701,30 @@ mod tests {
     fn a_film_goes_on_where_it_was_left() {
         let dir = std::env::temp_dir().join(format!("reborn-videos-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("videos.json");
+        // The file of the versions before: places only.
+        std::fs::write(dir.join("videos.json"), br#"{"/m/Old.mkv":90000}"#).unwrap();
+        let mut films = load_films(&dir);
+        assert_eq!(films.place("/m/Old.mkv"), Some(90_000));
         let film = |position| Some(("/m/Film.mkv".to_owned(), 600_000, position));
-        let mut shelf = Shelf::default();
-        assert_eq!(
-            shelf.follow(film(0), &file),
-            None,
-            "a new film starts at its start"
-        );
-        assert_eq!(shelf.follow(film(125_000), &file), None);
-        assert_eq!(
-            shelf.follow(None, &file),
-            None,
-            "stopped: its place is written"
-        );
-        // Another start of the player reads the file.
-        let mut shelf = Shelf::default();
-        assert_eq!(shelf.follow(film(300), &file), Some(125_000));
+        let mut watching = Watching::default();
+        assert_eq!(watching.follow(film(0), &mut films, 1), None, "new");
+        assert_eq!(watching.follow(film(30_000), &mut films, 2), None);
+        assert_eq!(films.place("/m/Film.mkv"), None, "not on every pass");
+        watching.follow(film(125_000), &mut films, 3);
+        assert_eq!(films.place("/m/Film.mkv"), Some(125_000), "while it plays");
+        watching.follow(film(130_000), &mut films, 4);
+        watching.follow(None, &mut films, 5);
+        save_films(&dir, &films).unwrap();
+        // Another start of the player reads the files.
+        let mut films = load_films(&dir);
+        assert_eq!(films.updated("/m/Film.mkv"), 5);
+        let mut watching = Watching::default();
+        assert_eq!(watching.follow(film(300), &mut films, 6), Some(130_000));
         // Watched to the end: it starts over next time.
-        shelf.follow(film(595_000), &file);
-        shelf.follow(None, &file);
-        assert_eq!(shelf.follow(film(0), &file), None);
+        watching.follow(film(595_000), &mut films, 7);
+        watching.follow(None, &mut films, 8);
+        assert!(films.watched("/m/Film.mkv"));
+        assert_eq!(watching.follow(film(0), &mut films, 9), None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

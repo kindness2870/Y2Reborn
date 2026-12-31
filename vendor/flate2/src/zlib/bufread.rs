@@ -1,6 +1,6 @@
-use std::io;
-use std::io::prelude::*;
-use std::mem;
+use crate::io;
+use crate::io::{BufRead, Read, Write};
+use core::mem;
 
 use crate::zio;
 use crate::{Compress, Decompress};
@@ -49,8 +49,17 @@ impl<R: BufRead> ZlibEncoder<R> {
         }
     }
 
-    /// Creates a new encoder with the given `compression` settings which will
-    /// read uncompressed data from the given stream `r` and emit the compressed stream.
+    /// Creates a new encoder which will read uncompressed data from the given
+    /// stream and emit the compressed stream, using the given compression state.
+    ///
+    /// The state must be configured for ZLIB output, such as with [`Compress::new`]
+    /// and `zlib_header` set to `true`. It is used as-is, preserving its history,
+    /// byte counters, and end-of-stream state.
+    ///
+    /// To resume encoding after [`into_parts`](Self::into_parts), pass the returned
+    /// state and reader, preserving the reader's current position and unread input.
+    /// Before reusing the state for a new independent ZLIB stream, call
+    /// [`Compress::reset`].
     pub fn new_with_compress(r: R, compression: Compress) -> ZlibEncoder<R> {
         ZlibEncoder {
             obj: r,
@@ -83,8 +92,11 @@ impl<R> ZlibEncoder<R> {
 
     /// Acquires a mutable reference to the underlying stream
     ///
-    /// Note that mutation of the stream may result in surprising results if
-    /// this encoder is continued to be used.
+    /// The underlying reader may be mutated as long as its unread input and
+    /// current position are preserved for subsequent reads by this encoder.
+    ///
+    /// To process a new stream, wait for this encoder to reach EOF and use
+    /// [`reset`](Self::reset); replacing the reader directly does not reset it.
     pub fn get_mut(&mut self) -> &mut R {
         &mut self.obj
     }
@@ -92,6 +104,61 @@ impl<R> ZlibEncoder<R> {
     /// Consumes this encoder, returning the underlying reader.
     pub fn into_inner(self) -> R {
         self.obj
+    }
+
+    /// Consumes this encoder, returning the underlying reader and compression state.
+    ///
+    /// Neither part is reset, and this call does not finish the stream. The reader
+    /// retains its current position and unread input, and the state retains its
+    /// history, buffered data, byte counters, and end-of-stream state. Pass both
+    /// parts to [`new_with_compress`](Self::new_with_compress) to resume encoding,
+    /// appending subsequent output to the bytes already produced for the same stream.
+    ///
+    /// To reuse the state for a new independent ZLIB stream, explicitly call
+    /// [`Compress::reset`] first, even if the previous stream finished.
+    ///
+    /// # Examples
+    ///
+    /// Retaining the compression state lets its internal allocations outlive a
+    /// borrowed input buffer and be reused for the next stream. Recover the state
+    /// before handling errors, and reset it before each stream:
+    ///
+    /// ```
+    /// use flate2::bufread::ZlibEncoder;
+    /// use flate2::{Compress, Compression};
+    /// use std::io::Read;
+    ///
+    /// # fn main() -> std::io::Result<()> {
+    /// let mut compression = Compress::new(Compression::fast(), true);
+    /// for message in ["first stream", "", "second stream"] {
+    ///     compression.reset();
+    ///     let mut compressed = Vec::new();
+    ///     let result = {
+    ///         let input = message.as_bytes().to_vec();
+    ///         let mut encoder =
+    ///             ZlibEncoder::new_with_compress(input.as_slice(), compression);
+    ///         let result = encoder.read_to_end(&mut compressed);
+    ///         compression = encoder.into_parts().1;
+    ///         result
+    ///     };
+    ///     // The input buffer is gone; the compressor is retained even after an error.
+    /// #   assert!(result.is_ok());
+    ///     let Ok(_) = result else {
+    ///         continue;
+    ///     };
+    ///     // Use the compressed data here.
+    /// #   let mut output = Vec::new();
+    /// #   flate2::bufread::ZlibDecoder::new(compressed.as_slice())
+    /// #       .read_to_end(&mut output)?;
+    /// #   assert_eq!(output, message.as_bytes());
+    /// #   // Skipping later work must not skip the next stream's reset.
+    /// #   if message == "first stream" { continue; }
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn into_parts(self) -> (R, Compress) {
+        (self.obj, self.data)
     }
 
     /// Returns the number of bytes that have been read into this compressor.
@@ -183,7 +250,15 @@ impl<R: BufRead> ZlibDecoder<R> {
     }
 
     /// Creates a new decoder which will decompress data read from the given
-    /// stream, using the given `decompression` settings.
+    /// stream, using the given decompression state.
+    ///
+    /// The state must be configured for the ZLIB format. It is used as-is,
+    /// preserving its history, byte counters, and end-of-stream state.
+    ///
+    /// To resume decoding after [`into_parts`](Self::into_parts), pass the returned
+    /// state and reader, preserving the reader's current position and unread input.
+    /// Before reusing the state for a new independent ZLIB stream, call
+    /// [`Decompress::reset`] with `true`.
     pub fn new_with_decompress(r: R, decompression: Decompress) -> ZlibDecoder<R> {
         ZlibDecoder {
             obj: r,
@@ -193,7 +268,7 @@ impl<R: BufRead> ZlibDecoder<R> {
 }
 
 pub fn reset_decoder_data<R>(zlib: &mut ZlibDecoder<R>) {
-    zlib.data = Decompress::new(true);
+    zlib.data.reset(true);
 }
 
 impl<R> ZlibDecoder<R> {
@@ -216,8 +291,11 @@ impl<R> ZlibDecoder<R> {
 
     /// Acquires a mutable reference to the underlying stream
     ///
-    /// Note that mutation of the stream may result in surprising results if
-    /// this decoder is continued to be used.
+    /// The underlying reader may be mutated as long as its unread input and
+    /// current position are preserved for subsequent reads by this decoder.
+    ///
+    /// To process a new stream, wait for this decoder to reach EOF and use
+    /// [`reset`](Self::reset); replacing the reader directly does not reset it.
     pub fn get_mut(&mut self) -> &mut R {
         &mut self.obj
     }
@@ -225,6 +303,48 @@ impl<R> ZlibDecoder<R> {
     /// Consumes this decoder, returning the underlying reader.
     pub fn into_inner(self) -> R {
         self.obj
+    }
+
+    /// Consumes this decoder, returning the underlying reader and decompression state.
+    ///
+    /// Neither part is reset: the reader retains its current position and unread
+    /// input, and the state retains its history, byte counters, and end-of-stream
+    /// state. Pass both parts to [`new_with_decompress`](Self::new_with_decompress)
+    /// to resume decoding.
+    ///
+    /// To reuse the state for a new independent ZLIB stream, explicitly call
+    /// [`Decompress::reset`] with `true` first, even if the previous stream finished.
+    ///
+    /// # Examples
+    ///
+    /// Reuse the decompression state across short-lived, borrowed input buffers:
+    ///
+    /// ```
+    /// use flate2::bufread::{ZlibDecoder, ZlibEncoder};
+    /// use flate2::{Compression, Decompress};
+    /// use std::io::Read;
+    ///
+    /// # fn main() -> std::io::Result<()> {
+    /// let mut decompression = Decompress::new(true);
+    /// for message in ["first stream", "second stream"] {
+    ///     decompression.reset(true);
+    ///     decompression = {
+    ///         let mut compressed = Vec::new();
+    ///         ZlibEncoder::new(message.as_bytes(), Compression::fast())
+    ///             .read_to_end(&mut compressed)?;
+    ///         let mut decoder =
+    ///             ZlibDecoder::new_with_decompress(compressed.as_slice(), decompression);
+    ///         let mut output = String::new();
+    ///         decoder.read_to_string(&mut output)?;
+    ///         assert_eq!(output, message);
+    ///         decoder.into_parts().1
+    ///     };
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn into_parts(self) -> (R, Decompress) {
+        (self.obj, self.data)
     }
 
     /// Returns the number of bytes that the decompressor has consumed.
@@ -260,9 +380,10 @@ impl<R: BufRead + Write> Write for ZlibDecoder<R> {
 #[cfg(test)]
 mod test {
     use crate::bufread::ZlibDecoder;
+    use crate::io::{Read, Write};
     use crate::zlib::write;
     use crate::Compression;
-    use std::io::{Read, Write};
+    use alloc::vec::Vec;
 
     // ZlibDecoder consumes one zlib archive and then returns 0 for subsequent reads, allowing any
     // additional data to be consumed by the caller.
@@ -282,7 +403,7 @@ mod test {
         let mut decoder = ZlibDecoder::new(compressed.as_slice());
         let decoded_bytes = decoder.read_to_end(&mut output).unwrap();
         assert_eq!(decoded_bytes, output.len());
-        let actual = std::str::from_utf8(&output).expect("String parsing error");
+        let actual = core::str::from_utf8(&output).expect("String parsing error");
         assert_eq!(
             actual, expected,
             "after decompression we obtain the original input"

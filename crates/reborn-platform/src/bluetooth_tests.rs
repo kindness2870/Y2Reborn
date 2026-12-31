@@ -157,6 +157,30 @@ fn the_daemons_state_becomes_one_status_and_settling_headphones_wait() {
     assert_eq!(status_from(&state).name.as_deref(), Some("Kitchen Y2"));
 }
 
+/// A dark player powers the radio down; at the wake the screen is back before the radio is.
+#[test]
+fn a_radio_still_powering_up_after_a_wake_reads_as_on() {
+    let mut state = daemon_state();
+    state.wanted = true;
+    assert!(status_from(&state).switched_on());
+    state.powered = false;
+    for service in [radiod::Service::Quiesced, radiod::Service::Ready] {
+        state.service = service;
+        assert!(status_from(&state).switched_on());
+    }
+    state.available = false;
+    assert!(!status_from(&state).switched_on(), "no adapter yet");
+    state.available = true;
+    state.service = radiod::Service::Failed;
+    assert!(!status_from(&state).switched_on(), "it is not coming back");
+    state.service = radiod::Service::Ready;
+    state.wanted = false;
+    assert!(
+        !status_from(&state).switched_on(),
+        "the owner's switch is off"
+    );
+}
+
 #[test]
 fn commands_name_devices_by_address_and_codecs_by_label() {
     let (_tx, commands) = sync_channel(1);

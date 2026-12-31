@@ -236,8 +236,8 @@ static GLuint texture(int w, int h, const uint8_t *p) {
   return t;
 }
 /* Thumbnail atlas geometry; keep in step with reborn-graphics/src/lib.rs. A
- * cell is a 128x128 thumbnail with its 64 and 32 copies, each with a
- * replicated one-texel gutter (level_cell). */
+ * cell is a 128x128 thumbnail with its 64 and 32 copies, each with a clear
+ * one-texel gutter (level_cell; see reach_gutter). */
 #define RB_THUMB_W 2048
 #define RB_THUMB_H 1024
 #define RB_THUMB_CELL_W 196
@@ -564,34 +564,83 @@ static void put_vertex(RbGraphics *g, float x, float y, float u, float v,
   dst[7] = ((color >> 8) & 255) / 255.f;
   dst[8] = (color & 255) / 255.f;
 }
+/* Where the diagonals TL-BR and TR-BL of `px` cross: p0 + s*(p2-p0) =
+ * p1 + r*(p3-p1). 0 when the quad is degenerate or not convex. */
+static int diagonals(const float px[8], float *s, float *r) {
+  float x0 = px[0], y0 = px[1], x1 = px[2], y1 = px[3], x2 = px[4], y2 = px[5],
+        x3 = px[6], y3 = px[7];
+  float d1x = x2 - x0, d1y = y2 - y0, d2x = x3 - x1, d2y = y3 - y1;
+  float den = d1x * d2y - d1y * d2x;
+  if (den > -1e-6f && den < 1e-6f)
+    return 0;
+  *s = ((x1 - x0) * d2y - (y1 - y0) * d2x) / den;
+  *r = ((x1 - x0) * d1y - (y1 - y0) * d1x) / den;
+  return *s > 0 && *s < 1 && *r > 0 && *r < 1;
+}
+/* Covers (6 collection artwork, 7 thumbnails) sit in a clear one-texel
+ * gutter: their edge colours at zero alpha (level_block). A tilted cover that
+ * reaches half a texel into it ends on the gutter's texel centres, so the
+ * linear filter fades it out over one texel centred on its own edge, and
+ * Cover Flow's tilted edges lose their stair steps. A 4-sample window surface
+ * did the same at a cost on every screen: lima writes all four samples and
+ * resolves them in a second GPU job at each swap (Y2Reborn #264). `out` is the
+ * quad grown by `ea`, `eb` of its texture on each side, through its own
+ * perspective: corners weighted (1-s, 1-r, s, r) are its projective map's
+ * homogeneous corners H, and texture point (a, b) is H0 + a(H1-H0) + b(H3-H0). */
+static int reach_gutter(const float px[8], float s, float r, float ea,
+                        float eb, float out[8]) {
+  const float w[4] = {1 - s, 1 - r, s, r};
+  const float a[4] = {-ea, 1 + ea, 1 + ea, -ea}, b[4] = {-eb, -eb, 1 + eb, 1 + eb};
+  float h[4][3];
+  for (int i = 0; i < 4; i++) {
+    h[i][0] = w[i] * px[2 * i];
+    h[i][1] = w[i] * px[2 * i + 1];
+    h[i][2] = w[i];
+  }
+  for (int i = 0; i < 4; i++) {
+    float p[3];
+    for (int k = 0; k < 3; k++)
+      p[k] = h[0][k] + a[i] * (h[1][k] - h[0][k]) + b[i] * (h[3][k] - h[0][k]);
+    if (p[2] < 1e-6f)
+      return 0;
+    out[2 * i] = p[0] / p[2];
+    out[2 * i + 1] = p[1] / p[2];
+  }
+  return 1;
+}
 /* A textured quadrilateral: `px` holds TL, TR, BR, BL in screen pixels and
  * `colors` their tints. q per corner from the diagonal intersection makes the
  * texture perspective-correct (Heckbert); a degenerate quad is dropped. */
 void rb_graphics_quad_warp(RbGraphics *g, const float px[8],
                            const uint32_t colors[4], int tex, float sx,
                            float sy, float sw, float sh) {
-  float x0 = px[0], y0 = px[1], x1 = px[2], y1 = px[3], x2 = px[4], y2 = px[5],
-        x3 = px[6], y3 = px[7];
-  /* Diagonals TL-BR and TR-BL: intersection c = p0 + s*(p2-p0). */
-  float d1x = x2 - x0, d1y = y2 - y0, d2x = x3 - x1, d2y = y3 - y1;
-  float den = d1x * d2y - d1y * d2x;
-  if (den > -1e-6f && den < 1e-6f)
+  float s, r, c[8];
+  if (!diagonals(px, &s, &r))
     return;
-  float s = ((x1 - x0) * d2y - (y1 - y0) * d2x) / den;
-  float r = ((x1 - x0) * d1y - (y1 - y0) * d1x) / den;
-  if (s <= 0 || s >= 1 || r <= 0 || r >= 1)
-    return; /* not convex */
-  /* Distances along each diagonal from the corners to the intersection. */
-  float q0 = 1 / (1 - s), q2 = 1 / s, q1 = 1 / (1 - r), q3 = 1 / r;
   if (!begin_quad(g, tex))
     return;
   float uv[4];
   source_uv(g, tex, sx, sy, sw, sh, uv);
   float u0 = uv[0], v0 = uv[1], u1 = uv[0] + uv[2], v1 = uv[1] + uv[3];
+  memcpy(c, px, sizeof c);
+  float grown[8], gs, gr;
+  if ((tex == 6 || tex == 7) && sw > 0 && sh > 0 &&
+      reach_gutter(px, s, r, .5f / sw, .5f / sh, grown) &&
+      diagonals(grown, &gs, &gr)) {
+    memcpy(c, grown, sizeof c);
+    s = gs;
+    r = gr;
+    u0 -= .5f / g->tex_w[tex];
+    u1 += .5f / g->tex_w[tex];
+    v0 -= .5f / g->tex_h[tex];
+    v1 += .5f / g->tex_h[tex];
+  }
+  /* Distances along each diagonal from the corners to the intersection. */
+  float q0 = 1 / (1 - s), q2 = 1 / s, q1 = 1 / (1 - r), q3 = 1 / r;
   float nx[4], ny[4];
   for (int i = 0; i < 4; i++) {
-    nx[i] = 2 * px[2 * i] / g->width - 1;
-    ny[i] = 1 - 2 * px[2 * i + 1] / g->height;
+    nx[i] = 2 * c[2 * i] / g->width - 1;
+    ny[i] = 1 - 2 * c[2 * i + 1] / g->height;
   }
   /* Triangles TL,TR,BL and BL,TR,BR. */
   put_vertex(g, nx[0], ny[0], u0, v0, q0, colors[0]);
@@ -609,6 +658,20 @@ void rb_graphics_quad(RbGraphics *g, float x, float y, float w, float h,
   float uvr[4];
   source_uv(g, tex, sx, sy, sw, sh, uvr);
   float u = uvr[0], v = uvr[1], uw = uvr[2], vh = uvr[3];
+  /* A box cover reaches into its clear gutter as well (reach_gutter), so one
+   * drawn between pixels fades evenly at both edges. On whole pixels, at its
+   * size or smaller, no pixel it adds shows any of the gutter. */
+  if ((tex == 6 || tex == 7) && sw > 0 && sh > 0) {
+    float ex = .5f * w / sw, ey = .5f * h / sh;
+    x -= ex;
+    y -= ey;
+    w += 2 * ex;
+    h += 2 * ey;
+    u -= .5f / g->tex_w[tex];
+    v -= .5f / g->tex_h[tex];
+    uw += 1.f / g->tex_w[tex];
+    vh += 1.f / g->tex_h[tex];
+  }
   /* Same box transform and triangle order as the original strip renderer. */
   float cx = (2 * x + w) / g->width - 1;
   float cy = 1 - (2 * y + h) / g->height;

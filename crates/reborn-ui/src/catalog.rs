@@ -36,10 +36,14 @@ pub enum SearchKind {
 
 /// Keys of the search page's own rows.
 pub const SEARCH_FIELD: &str = "search_edit";
+/// Artists' filter for the album artists beside everyone (Y2Linux #86).
+pub(crate) const ALBUM_ARTISTS: &str = "album_artists";
+/// What a favorite artist's line starts with.
+pub(crate) const FAVORITE: &str = "Favorite · ";
 pub const SEARCH_PLAY_ALL: &str = "search_play_all";
 /// "See All 24 Songs": `search_all:songs` opens that section alone (#44).
 pub const SEARCH_SEE_ALL: &str = "search_all:";
-const HEADING: &str = "heading:";
+pub(crate) const HEADING: &str = "heading:";
 /// Results each section shows on the whole search page; See All shows the rest.
 pub const SECTION_PREVIEW: usize = 4;
 
@@ -50,6 +54,8 @@ pub enum Section {
     Albums,
     Playlists,
     Audiobooks,
+    Podcasts,
+    Videos,
     Songs,
 }
 impl Section {
@@ -59,6 +65,8 @@ impl Section {
             Self::Albums => "albums",
             Self::Playlists => "playlists",
             Self::Audiobooks => "audiobooks",
+            Self::Podcasts => "podcasts",
+            Self::Videos => "videos",
             Self::Songs => "songs",
         }
     }
@@ -68,6 +76,8 @@ impl Section {
             Self::Albums => "Albums",
             Self::Playlists => "Playlists",
             Self::Audiobooks => "Audiobooks",
+            Self::Podcasts => "Podcasts",
+            Self::Videos => "Videos",
             Self::Songs => "Songs",
         }
     }
@@ -77,6 +87,8 @@ impl Section {
             Self::Albums,
             Self::Playlists,
             Self::Audiobooks,
+            Self::Podcasts,
+            Self::Videos,
             Self::Songs,
         ]
         .into_iter()
@@ -145,6 +157,8 @@ pub struct Catalog {
     /// The letter each row files under, read when a letter jump first
     /// passes it (#30); cleared with the rows.
     letters: Vec<Option<char>>,
+    /// An album's or artist's songs, length and year, as its page's header says them.
+    pub(crate) detail: String,
     /// The search page: what it found ("2 artists · 9 songs", or "No
     /// matches") and how many results that is.
     pub summary: String,
@@ -172,23 +186,41 @@ type Stamp = (
     usize,
     Screen,
     String,
-    reborn_core::ArtistsList,
-    (reborn_core::AlbumOrder, reborn_core::ArtistAlbums),
+    Sorting,
     // The play history, for the lists made from it (Recently Played, Most Played): no other
     // list changes when a song is counted.
     Option<u64>,
 );
 /// A whole-library list: the library, the screen, who Artists lists and how
 /// Albums orders them.
-type WholeKey = (
-    (usize, usize),
-    Screen,
-    reborn_core::ArtistsList,
-    (reborn_core::AlbumOrder, reborn_core::ArtistAlbums),
-);
+type WholeKey = ((usize, usize), Screen, Sorting);
+/// The settings the lists are made with.
+#[derive(Clone, Debug, PartialEq)]
+struct Sorting {
+    artists_list: reborn_core::ArtistsList,
+    album_order: reborn_core::AlbumOrder,
+    artist_albums: reborn_core::ArtistAlbums,
+    genres_by_size: bool,
+    articles: bool,
+    hide_play_rows: bool,
+    favorites: Vec<String>,
+}
+impl Sorting {
+    fn of(s: &reborn_core::Settings) -> Self {
+        Self {
+            artists_list: s.artists_list,
+            album_order: s.album_order,
+            artist_albums: s.artist_albums,
+            genres_by_size: s.genres_by_size,
+            articles: s.sort_articles,
+            hide_play_rows: s.hide_play_rows,
+            favorites: s.favorite_artists.clone(),
+        }
+    }
+}
 impl Catalog {
     /// The search page (Beta 8.32): the field, then each kind of result
-    /// under its heading — artists, albums, playlists, audiobooks, then songs
+    /// under its heading — artists, albums, playlists, audiobooks, podcasts, videos, then songs
     /// with Play All. Each section shows its first results and See All; See
     /// All shows one section whole (#44). The keyboard's preview shows the
     /// first results of these rows.
@@ -209,6 +241,15 @@ impl Catalog {
                 .filter(|b| named(&format!("{} {}", b.title, b.author)))
                 .collect()
         };
+        let (episodes, books): (Vec<_>, Vec<_>) = books.into_iter().partition(|b| b.podcast);
+        let videos: Vec<usize> = if blank {
+            vec![]
+        } else {
+            crate::shelves::films(tracks)
+                .into_iter()
+                .filter(|&i| named(crate::track_title(&tracks[i])))
+                .collect()
+        };
         let playlists: Vec<Item> = if blank {
             vec![]
         } else {
@@ -223,6 +264,8 @@ impl Catalog {
             (results.albums.len(), "album", "albums"),
             (playlists.len(), "playlist", "playlists"),
             (books.len(), "audiobook", "audiobooks"),
+            (episodes.len(), "episode", "episodes"),
+            (videos.len(), "video", "videos"),
             (results.songs.len(), "song", "songs"),
         ]
         .into_iter()
@@ -233,6 +276,8 @@ impl Catalog {
             + results.albums.len()
             + playlists.len()
             + books.len()
+            + episodes.len()
+            + videos.len()
             + results.songs.len();
         self.summary = if parts.is_empty() {
             "No matches".into()
@@ -267,20 +312,27 @@ impl Catalog {
             playlists.into_iter().map(Row::Item).collect(),
             None,
         );
-        let books = books
-            .into_iter()
-            .map(|book| {
-                let mut item = Item::new(book.title.clone(), format!("book:{}", book.key))
-                    .with_secondary(if book.author.is_empty() {
-                        "Audiobook".to_owned()
-                    } else {
-                        book.author.clone()
-                    });
-                item.art = book.art;
-                Row::Item(item)
-            })
-            .collect();
+        let spoken = |book: reborn_core::books::Book| {
+            let mut item = Item::new(book.title.clone(), format!("book:{}", book.key))
+                .with_secondary(if book.author.is_empty() && book.podcast {
+                    "Podcast".to_owned()
+                } else if book.author.is_empty() {
+                    "Audiobook".to_owned()
+                } else {
+                    book.author.clone()
+                });
+            item.art = book.art;
+            Row::Item(item)
+        };
+        let books = books.into_iter().map(spoken).collect();
         self.section(only, Section::Audiobooks, books, None);
+        let episodes = episodes.into_iter().map(spoken).collect();
+        self.section(only, Section::Podcasts, episodes, None);
+        let videos = videos
+            .into_iter()
+            .map(|i| Row::Item(crate::shelves::film_item(m, tracks, i, false)))
+            .collect();
+        self.section(only, Section::Videos, videos, None);
         let play_all = (results.songs.len() > 1).then(|| {
             Item::new("Play All", SEARCH_PLAY_ALL).with_secondary(crate::components::count(
                 results.songs.len(),
@@ -342,7 +394,7 @@ impl Catalog {
         // Shuffle the folder with everything in its folders (a Reddit user, 2026-11-13;
         // holding Select on the folder's row did it from the folder above).
         if !songs.is_empty() || folders.iter().any(|(_, n)| *n > 0) {
-            for item in crate::play_options::header_rows(Screen::Folders) {
+            for item in play_rows(m, Screen::Folders) {
                 self.push(item);
             }
         }
@@ -386,10 +438,8 @@ impl Catalog {
             tracks.len(),
             m.screen,
             m.navigation.filter.clone(),
-            m.settings.artists_list,
-            (m.settings.album_order, m.settings.artist_albums),
-            crate::play_options::follows_plays(&m.navigation.filter)
-                .then(|| m.play_stats.generation()),
+            Sorting::of(&m.settings),
+            crate::play_options::changes_with(m),
         );
         if self.stamp.as_ref() == Some(&stamp) {
             return;
@@ -406,8 +456,7 @@ impl Catalog {
             (
                 crate::library_stamp(tracks),
                 m.screen,
-                m.settings.artists_list,
-                (m.settings.album_order, m.settings.artist_albums),
+                Sorting::of(&m.settings),
             )
         });
         if let Some(key) = whole {
@@ -428,8 +477,7 @@ impl Catalog {
         let key = (
             crate::library_stamp(tracks),
             screen,
-            m.settings.artists_list,
-            (m.settings.album_order, m.settings.artist_albums),
+            Sorting::of(&m.settings),
         );
         if self.whole.iter().any(|(k, _)| *k == key) {
             return;
@@ -447,6 +495,9 @@ impl Catalog {
             .push((key, std::mem::replace(&mut self.rows, shown)));
     }
     fn build(&mut self, m: &AppModel, tracks: &[Track]) {
+        let articles = m.settings.sort_articles;
+        let title_key = |name: &str| title_key(name, articles);
+        let artist_key = |name: &str| artist_key(name, articles);
         match m.screen {
             Screen::Search => self.search_rows(m, tracks),
             Screen::Albums => {
@@ -475,7 +526,7 @@ impl Catalog {
                         albums.sort_by_cached_key(|((album, artist), (_, t, year))| {
                             let artist = artist_key(shown_artist(artist, t));
                             let order = m.settings.artist_albums;
-                            (artist, within_artist(order, *year, album))
+                            (artist, within_artist(order, *year, title_key(album)))
                         })
                     }
                 }
@@ -490,7 +541,7 @@ impl Catalog {
                         Item::new("All Songs", "all_songs")
                             .with_secondary(crate::components::count(songs, "song", "songs")),
                     );
-                    for item in crate::play_options::header_rows(Screen::Albums) {
+                    for item in play_rows(m, Screen::Albums) {
                         self.push(item);
                     }
                 }
@@ -526,6 +577,10 @@ impl Catalog {
                     genres.into_iter().partition(|(genre, _)| !genre.is_empty());
                 // A to Z as everywhere: case, accents and a leading article aside.
                 named.sort_by_cached_key(|(genre, _)| title_key(genre));
+                if m.settings.genres_by_size {
+                    // The most songs first; the same number stays A to Z.
+                    named.sort_by_key(|(_, (_, _, songs, _))| std::cmp::Reverse(*songs));
+                }
                 for (genre, (i, albums, songs, _)) in named.into_iter().chain(untagged) {
                     let label = if genre.is_empty() { "No Genre" } else { genre };
                     let albums = crate::components::count(albums.len(), "album", "albums");
@@ -541,8 +596,9 @@ impl Catalog {
                 // Each name of a joined or "feat." tag is an artist of its
                 // own, so a collaboration doesn't list its album again (#38);
                 // or only album artists (Customize > Artists, #41).
-                let album_artists =
-                    m.settings.artists_list == reborn_core::ArtistsList::AlbumArtists;
+                let album_artists = m.settings.artists_list
+                    == reborn_core::ArtistsList::AlbumArtists
+                    || m.navigation.filter == ALBUM_ARTISTS;
                 let prefix = if album_artists {
                     "albumartist"
                 } else {
@@ -550,7 +606,7 @@ impl Catalog {
                 };
                 for (i, t) in tracks.iter().enumerate().filter(|(_, t)| t.is_music()) {
                     let names = if album_artists {
-                        vec![crate::album_artist_of(t)]
+                        t.album_artists()
                     } else {
                         t.artists()
                     };
@@ -567,7 +623,9 @@ impl Catalog {
                     }
                 }
                 let mut artists: Vec<_> = artists.into_iter().collect();
-                artists.sort_by_cached_key(|(artist, _)| artist_key(artist));
+                let favorites = &m.settings.favorite_artists;
+                let favorite = |artist: &str| favorites.iter().any(|f| f == artist);
+                artists.sort_by_cached_key(|(artist, _)| (!favorite(artist), artist_key(artist)));
                 for (artist, (i, albums, _)) in artists {
                     let mut item =
                         Item::new(display_or_unknown(artist), format!("{prefix}:{artist}"))
@@ -576,13 +634,16 @@ impl Catalog {
                                 "album",
                                 "albums",
                             ));
+                    if favorite(artist) {
+                        item.secondary = format!("{FAVORITE}{}", item.secondary);
+                    }
                     item.art = Some(i);
                     self.push(item);
                 }
             }
             Screen::Folders => self.folder_rows(m, tracks),
             Screen::Tracks | Screen::Album | Screen::Artist => {
-                for item in crate::play_options::header_rows(m.screen) {
+                for item in play_rows(m, m.screen) {
                     self.push(item);
                 }
                 // Music's own lists (Recently Added, Played, Most Played): in their order.
@@ -625,13 +686,15 @@ impl Catalog {
                     })
                     .filter(|(_, total, _)| *total > ids.len());
                 if matches!(m.screen, Screen::Album | Screen::Artist) {
+                    self.detail = page_detail(m.screen, &ids, whole.as_ref());
+                    let detail = self.detail.clone();
                     if let Some(Row::Item(item)) = self.rows_mut().first_mut() {
-                        item.secondary = page_detail(m.screen, &ids, whole.as_ref());
+                        item.secondary = detail;
                     }
                 }
                 if m.screen == Screen::Artist {
                     // An artist page lists the artist's albums, not their songs, in
-                    // Customize > Browsing > Artist's Albums order (Y2Reborn #66, #75).
+                    // Home & Lists > Sorting > Artist's Albums order (Y2Reborn #66, #75).
                     let mut albums = BTreeMap::new();
                     for (i, t) in &ids {
                         let entry = albums
@@ -642,7 +705,10 @@ impl Catalog {
                     let mut albums: Vec<_> = albums.into_iter().collect();
                     let order = m.settings.artist_albums;
                     albums.sort_by_cached_key(|((album, artist), (_, _, year))| {
-                        (within_artist(order, *year, album), artist_key(artist))
+                        (
+                            within_artist(order, *year, title_key(album)),
+                            artist_key(artist),
+                        )
                     });
                     for ((album, artist), (i, t, year)) in albums {
                         self.push(album_item(album, artist, i, t, year));
@@ -717,7 +783,10 @@ impl Catalog {
         index: usize,
         screen: Screen,
         by_artist: bool,
+        articles: bool,
     ) -> Option<char> {
+        // Whole names, "The" included, are filed as Folders files them.
+        let names = |s: Screen| if articles { Screen::Folders } else { s };
         let row = self.rows.get(index)?;
         if self.letters.len() != self.rows.len() {
             self.letters = vec![None; self.rows.len()];
@@ -730,14 +799,20 @@ impl Catalog {
             Row::Item(item) if crate::play_options::header_choice(&item.key).is_some() => {
                 return None;
             }
+            // Favorite artists too.
+            Row::Item(item)
+                if screen == Screen::Artists && item.secondary.starts_with(FAVORITE) =>
+            {
+                return None;
+            }
             Row::Item(item) if by_artist && screen == Screen::Albums => {
                 let t = tracks.get(item.art?)?;
-                crate::initial(shown_artist(&t.album_artist, t), Screen::Artists)
+                crate::initial(shown_artist(&t.album_artist, t), names(Screen::Artists))
             }
-            Row::Item(item) => crate::initial(&item.label, screen),
+            Row::Item(item) => crate::initial(&item.label, names(screen)),
             Row::FolderTrack(i) => crate::initial(&file_item(*i, &tracks[*i]).label, screen),
             Row::Track(i) | Row::AlbumTrack(i) | Row::SearchSong(i) => {
-                crate::initial(crate::track_title(&tracks[*i]), screen)
+                crate::initial(crate::track_title(&tracks[*i]), names(screen))
             }
             Row::SearchAlbum(_) => return None,
         };
@@ -756,30 +831,42 @@ impl Catalog {
         forward: bool,
         screen: Screen,
         by_artist: bool,
+        articles: bool,
     ) -> Option<usize> {
-        let letter = |c: &mut Self, i: usize| c.letter(tracks, i, screen, by_artist);
-        let here = letter(self, from)?;
-        if forward {
-            let mut i = from + 1;
-            while i < self.rows.len() && letter(self, i) == Some(here) {
-                i += 1;
-            }
-            return Some(i.min(self.rows.len() - 1));
-        }
-        let mut first = from;
-        while first > 0 && letter(self, first - 1) == Some(here) {
-            first -= 1;
-        }
-        if first < from || first == 0 {
-            return Some(first);
-        }
-        let before = letter(self, first - 1);
-        let mut i = first - 1;
-        while i > 0 && letter(self, i - 1) == before {
-            i -= 1;
-        }
-        Some(i)
+        letter_jump(self.rows.len(), from, forward, |i| {
+            self.letter(tracks, i, screen, by_artist, articles)
+        })
     }
+}
+
+/// `Catalog::letter_jump` over any list of `len` rows whose letters `letter` tells.
+pub(crate) fn letter_jump(
+    len: usize,
+    from: usize,
+    forward: bool,
+    mut letter: impl FnMut(usize) -> Option<char>,
+) -> Option<usize> {
+    let here = letter(from)?;
+    if forward {
+        let mut i = from + 1;
+        while i < len && letter(i) == Some(here) {
+            i += 1;
+        }
+        return Some(i.min(len - 1));
+    }
+    let mut first = from;
+    while first > 0 && letter(first - 1) == Some(here) {
+        first -= 1;
+    }
+    if first < from || first == 0 {
+        return Some(first);
+    }
+    let before = letter(first - 1);
+    let mut i = first - 1;
+    while i > 0 && letter(i - 1) == before {
+        i -= 1;
+    }
+    Some(i)
 }
 /// A file or folder name's place in Folders (`natural_key`); the name
 /// itself breaks ties.
@@ -800,10 +887,23 @@ fn file_item(i: usize, t: &Track) -> Item {
 }
 /// A to Z keys (`reborn_core::sort::sort_key`): an artist skips a leading
 /// "The ", a title "The", "A" or "An". The name itself breaks ties.
-fn artist_key(name: &str) -> (String, String) {
+/// A list's Play All and Shuffle All, unless Browsing leaves them out.
+fn play_rows(m: &AppModel, screen: Screen) -> Vec<Item> {
+    if m.settings.hide_play_rows {
+        return vec![];
+    }
+    crate::play_options::header_rows(screen)
+}
+fn artist_key(name: &str, articles: bool) -> (String, String) {
+    if articles {
+        return name_key(name);
+    }
     (sort_key(name, SortAs::Artist), name.to_owned())
 }
-fn title_key(name: &str) -> (String, String) {
+fn title_key(name: &str, articles: bool) -> (String, String) {
+    if articles {
+        return name_key(name);
+    }
     (sort_key(name, SortAs::Title), name.to_owned())
 }
 /// The artist an album row shows: its album artist, else its first song's.
@@ -840,7 +940,7 @@ fn album_item(album: &str, artist: &str, index: usize, t: &Track, year: u16) -> 
 fn within_artist(
     order: reborn_core::ArtistAlbums,
     year: u16,
-    album: &str,
+    album: (String, String),
 ) -> (u16, (String, String)) {
     use reborn_core::ArtistAlbums::*;
     let year = match (order, year) {
@@ -848,7 +948,7 @@ fn within_artist(
         (NewestFirst, 1..) => u16::MAX - 1 - year,
         _ => year_key(year),
     };
-    (year, title_key(album))
+    (year, album)
 }
 fn year_key(year: u16) -> u16 {
     if year == 0 {

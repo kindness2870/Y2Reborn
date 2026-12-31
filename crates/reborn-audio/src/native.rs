@@ -853,6 +853,20 @@ mod format_tests {
         assert_eq!(bluetooth.write(512, || 1, || -11), Ok(0));
     }
 
+    /// The log's writer thread may still create its file after the last handle is dropped, so a
+    /// removal that finds the directory filled again is repeated.
+    fn remove_log_directory(directory: &std::path::Path) {
+        for _ in 0..200 {
+            match std::fs::remove_dir_all(directory) {
+                Err(e) if e.kind() == std::io::ErrorKind::DirectoryNotEmpty => {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                done => return done.unwrap(),
+            }
+        }
+        panic!("the log directory stayed in use: {}", directory.display());
+    }
+
     #[test]
     fn readiness_and_recovery_preserve_pcm_frame_accounting() {
         let directory = std::env::temp_dir().join(format!("reborn-ready-{}", std::process::id()));
@@ -875,7 +889,7 @@ mod format_tests {
             assert_eq!(sink.write(&pcm).unwrap(), 73);
         }
         drop(log);
-        std::fs::remove_dir_all(directory).unwrap();
+        remove_log_directory(&directory);
     }
 
     #[test]
@@ -930,7 +944,7 @@ mod format_tests {
             .is_err());
         }
         drop(log);
-        std::fs::remove_dir_all(directory).unwrap();
+        remove_log_directory(&directory);
     }
 
     #[test]
@@ -994,7 +1008,7 @@ mod format_tests {
         assert_eq!(sink.write(&frames).unwrap(), 2);
         drop(sink);
         drop(log);
-        std::fs::remove_dir_all(directory).unwrap();
+        remove_log_directory(&directory);
     }
 
     #[test]

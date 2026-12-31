@@ -105,8 +105,8 @@ pub const SKIN_ATLAS: usize = 1024;
 
 /// A picture is uploaded with its half- and quarter-size copies, so a quad
 /// never samples it at less than half its size: GL's bilinear filter alone
-/// would skip texels there (grainy small covers). Each level has a replicated
-/// one-texel gutter; the full size sits left, the smaller two stacked right:
+/// would skip texels there (grainy small covers). Each level has a one-texel
+/// gutter (see `level_block`); the full size sits left, the smaller two stacked right:
 ///
 /// ```text
 /// +--------------+-------+
@@ -139,8 +139,12 @@ pub fn level_source(n: usize, edge: f32) -> [u16; 4] {
     [x, y, e, e]
 }
 /// Lay out an `n` x `n` RGBA picture and its box-filtered half and quarter
-/// copies in one `level_cell(n)` RGBA block, gutters replicated.
-pub fn level_block(rgba: &[u8], n: usize) -> Option<Vec<u8>> {
+/// copies in one `level_cell(n)` RGBA block, gutters replicated. A
+/// `clear_gutter` keeps the edge colours at zero alpha: a tilted cover reaches
+/// half a texel into it (graphics.c `reach_gutter`) and fades out over one
+/// texel. Blending is straight alpha, so the colours stay (a black gutter
+/// would darken the edge).
+pub fn level_block(rgba: &[u8], n: usize, clear_gutter: bool) -> Option<Vec<u8>> {
     if !n.is_multiple_of(4) || rgba.len() != n * n * 4 {
         return None;
     }
@@ -172,6 +176,9 @@ pub fn level_block(rgba: &[u8], n: usize) -> Option<Vec<u8>> {
                 let from = (sy * e + sx) * 4;
                 let to = ((y0 - 1 + y) * w + x0 - 1 + x) * 4;
                 block[to..to + 4].copy_from_slice(&level[from..from + 4]);
+                if clear_gutter && (x == 0 || y == 0 || x == e + 1 || y == e + 1) {
+                    block[to + 3] = 0;
+                }
             }
         }
     }
@@ -261,7 +268,7 @@ mod tests {
         let rgba: Vec<u8> = (0..n * n)
             .flat_map(|i| [(i % n * 30) as u8, (i / n * 30) as u8, 7, 255])
             .collect();
-        let block = level_block(&rgba, n).unwrap();
+        let block = level_block(&rgba, n, false).unwrap();
         let (w, h) = level_cell(n);
         assert_eq!((w, h), (16, 10));
         let px = |x: usize, y: usize| &block[(y * w + x) * 4..(y * w + x) * 4 + 4];
@@ -275,7 +282,30 @@ mod tests {
         // Quarter level below it.
         assert_eq!(level_source(n, 2.), [11, 7, 2, 2]);
         assert_eq!(px(11, 7), &[45, 45, 7, 255]);
-        assert!(level_block(&rgba[4..], n).is_none());
+        assert!(level_block(&rgba[4..], n, false).is_none());
+    }
+
+    #[test]
+    fn a_clear_gutter_keeps_the_edge_colours_at_zero_alpha() {
+        let n = 8;
+        let rgba: Vec<u8> = (0..n * n)
+            .flat_map(|i| [(i % n * 30) as u8, (i / n * 30) as u8, 7, 255])
+            .collect();
+        let clear = level_block(&rgba, n, true).unwrap();
+        let replicated = level_block(&rgba, n, false).unwrap();
+        let (w, _) = level_cell(n);
+        let px = |b: &[u8], x: usize, y: usize| b[(y * w + x) * 4..(y * w + x) * 4 + 4].to_vec();
+        for i in 0..3 {
+            let [x0, y0, e] = level_at(n, i);
+            for y in y0 - 1..=y0 + e {
+                for x in x0 - 1..=x0 + e {
+                    let (c, r) = (px(&clear, x, y), px(&replicated, x, y));
+                    assert_eq!(c[..3], r[..3], "level {i} ({x}, {y}) keeps its colour");
+                    let gutter = x < x0 || y < y0 || x == x0 + e || y == y0 + e;
+                    assert_eq!(c[3], if gutter { 0 } else { 255 }, "level {i} ({x}, {y})");
+                }
+            }
+        }
     }
 
     #[test]

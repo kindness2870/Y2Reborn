@@ -121,7 +121,7 @@ fn readable(h: f32, s: f32, mut l: f32) -> f32 {
     l
 }
 
-fn luminance(rgba: u32) -> f32 {
+pub(crate) fn luminance(rgba: u32) -> f32 {
     let lin = |shift: u32| {
         let v = ((rgba >> shift) & 0xFF) as f32 / 255.;
         if v <= 0.03928 {

@@ -171,3 +171,40 @@ fn shown_lyrics_keep_the_screen_on_only_while_the_music_plays() {
     );
     assert!(controller.quiesce());
 }
+
+#[test]
+fn the_listeners_own_file_always_comes_before_lyrics_found_online() {
+    let mut fixture = Fixture::new();
+    fixture.track.artist = "Ann".into();
+    fixture.track.title = "Home".into();
+    fixture.track.duration_ms = 60_000;
+    let folder = fixture.root.join("found");
+    let question = reborn_platform::lrclib::Question::of(&fixture.track).unwrap();
+    let kept = folder.join(reborn_store::sha256(question.key().as_bytes()) + ".json");
+    reborn_core::atomic_write(&kept, br#"{"lyrics":"[00:01]From online"}"#).unwrap();
+    let shown = |file: Option<&str>| {
+        let own = fixture.root.join("Original.lrc");
+        match file {
+            Some(text) => fs::write(own, text).unwrap(),
+            None => drop(fs::remove_file(own)),
+        }
+        let mut controller = Controller::new(folder.clone());
+        let mut view = reborn_ui::lyrics::View::default();
+        wait(&mut controller, &fixture.model(), &mut view);
+        match view.state {
+            State::Ready(lyrics) => (lyrics.online, lyrics.document.lines[0].text.to_string()),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(shown(Some("[00:01]Mine")), (false, "Mine".into()));
+    assert_eq!(
+        shown(Some("Mine, untimed")),
+        (false, "Mine, untimed".into())
+    );
+    assert_eq!(shown(None), (true, "From online".into()));
+    assert_eq!(
+        shown(Some(" \n")),
+        (true, "From online".into()),
+        "an empty file"
+    );
+}

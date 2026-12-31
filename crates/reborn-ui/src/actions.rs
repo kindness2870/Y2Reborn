@@ -24,6 +24,10 @@ fn spin_rows(suggested: i32, count: usize) -> i32 {
 
 impl Ui {
     pub fn action(&mut self, m: &mut AppModel, tracks: &[Track], action: Action) -> Effect {
+        // An app is opening: what is shown belongs to it already.
+        if self.launch.is_some() {
+            return Effect::None;
+        }
         if let Some(effect) = self.scrub_action(m, action) {
             return effect;
         }
@@ -120,7 +124,11 @@ impl Ui {
                 self.power_hold = None;
                 return Effect::None;
             }
-            Action::PlayPause => return Effect::TogglePlayback,
+            Action::PlayPause => {
+                return self
+                    .play_chosen(m, tracks)
+                    .unwrap_or(Effect::TogglePlayback)
+            }
             Action::ShowNowPlaying
                 if !m.screen_off
                     && m.navigation.modal.is_none()
@@ -183,6 +191,8 @@ impl Ui {
             Action::Home => {
                 if m.navigation.modal.is_some() {
                     Self::back(m);
+                } else if m.screen == Screen::Home {
+                    self.open_drawer(m, None);
                 } else {
                     Self::home(m);
                 }
@@ -196,6 +206,9 @@ impl Ui {
                     && catalog::search_parts(&m.navigation.filter).1.is_none()
                 {
                     self.open_library_search(m, tracks);
+                    return Effect::None;
+                }
+                if self.stops_at_save(m) {
                     return Effect::None;
                 }
                 Self::back(m);
@@ -237,8 +250,11 @@ impl Ui {
                 }
                 // Select presses the button the empty list shows. Nothing Played
                 // Yet, no readable storage and a scan running show none.
-                s if Self::is_catalog(s)
-                    && views_library::empty_copy(m).2 == Some(views_library::SCAN_FOR_MUSIC) =>
+                s if (Self::is_catalog(s) || Self::is_shelf(s))
+                    && matches!(
+                        views_library::empty_copy(m).2,
+                        Some(views_library::SCAN_FOR_MUSIC | views_library::SCAN_FOR_FILES)
+                    ) =>
                 {
                     Effect::ScanLibrary
                 }
@@ -269,13 +285,23 @@ impl Ui {
             }
             return;
         }
+        if m.screen == Screen::Lyrics {
+            self.open_lyrics_menu(m);
+            return;
+        }
         let Some(row) = self
             .row_at(m, tracks, m.navigation.focus)
             .filter(|row| row.enabled)
         else {
             return;
         };
+        if self.drawer_context(m, &row.key) {
+            return;
+        }
         if self.open_install_id(m, &row.key, &row.secondary) {
+            return;
+        }
+        if m.screen == Screen::Theme && Self::open_skin(m, &row.key) {
             return;
         }
         // Settings v2: holding Select on a setting explains it.
@@ -404,10 +430,25 @@ impl Ui {
         if !Self::lettered(m) {
             return None;
         }
+        if Self::is_shelf(m.screen) {
+            return self.with_shelf_rows(m, tracks, |rows| {
+                catalog::letter_jump(rows.len(), m.navigation.focus, forward, |i| {
+                    shelf_letter(rows, i)
+                })
+            });
+        }
         let mut c = self.catalog.borrow_mut();
         self.ensure_catalog(&mut c, m, tracks);
         let by_artist = m.settings.album_order == reborn_core::AlbumOrder::Artist;
-        c.letter_jump(tracks, m.navigation.focus, forward, m.screen, by_artist)
+        let articles = m.settings.sort_articles;
+        c.letter_jump(
+            tracks,
+            m.navigation.focus,
+            forward,
+            m.screen,
+            by_artist,
+            articles,
+        )
     }
 
     /// The A to Z lists that show the letter while scrolling fast: Songs
@@ -419,6 +460,7 @@ impl Ui {
                 Screen::Albums => !Self::albums_by_row(m),
                 Screen::Artists | Screen::Folders => true,
                 Screen::Tracks => m.navigation.filter.is_empty(),
+                Screen::Audiobooks | Screen::Videos => shelves::lettered(m),
                 _ => false,
             }
     }
@@ -434,10 +476,13 @@ impl Ui {
         if !Self::lettered(m) {
             return None;
         }
+        if Self::is_shelf(m.screen) {
+            return self.with_shelf_rows(m, tracks, |rows| shelf_letter(rows, index));
+        }
         let mut c = self.catalog.borrow_mut();
         self.ensure_catalog(&mut c, m, tracks);
         let by_artist = m.settings.album_order == reborn_core::AlbumOrder::Artist;
-        c.letter(tracks, index, m.screen, by_artist)
+        c.letter(tracks, index, m.screen, by_artist, m.settings.sort_articles)
     }
 
     pub(crate) fn move_focus(&mut self, m: &mut AppModel, tracks: &[Track], delta: i32) {
@@ -447,7 +492,7 @@ impl Ui {
         let modal = m.navigation.modal.is_some();
         let rows = if modal {
             Some(self.modal_rows(m, tracks))
-        } else if !Self::is_catalog(m.screen) && m.screen != Screen::Queue {
+        } else if !Self::is_catalog(m.screen) && !matches!(m.screen, Screen::Queue | Screen::Book) {
             Some(self.rows(m, tracks))
         } else {
             None
@@ -561,6 +606,13 @@ impl Ui {
             Self::back(m);
             return Effect::None;
         }
+        if key == catalog::ALBUM_ARTISTS {
+            Self::go(m, Screen::Artists, key);
+            return Effect::None;
+        }
+        if let Some(effect) = self.shelf_select(m, tracks, key) {
+            return effect;
+        }
         if key.starts_with(crate::views_books::SERIES) {
             Self::go(m, Screen::Audiobooks, key);
             return Effect::None;
@@ -573,6 +625,11 @@ impl Ui {
             let start = match key {
                 "book_resume" => Some(reborn_core::BookStart::Resume),
                 "book_restart" => Some(reborn_core::BookStart::Beginning),
+                "book_whole" => {
+                    let book = m.navigation.filter.clone();
+                    let shown = m.library.shelf.whole.contains(&book);
+                    return Effect::SetBookChapters(book, shown);
+                }
                 _ => key
                     .strip_prefix("chapter:")
                     .and_then(|n| n.parse().ok())
@@ -599,7 +656,7 @@ impl Ui {
         }
         if key == "update_now" || key == "update_install" {
             if !update_charge_ok(m) {
-                self.flash("Connect the charger or charge to half first");
+                self.flash(crate::UPDATE_CHARGE_HINT);
                 return Effect::None;
             }
             self.update_run = true;
@@ -616,6 +673,11 @@ impl Ui {
         if key == "report_toggle" {
             let on = m.platform.snapshot.reports.as_ref().and_then(|r| r.enabled) == Some(true);
             return Effect::Platform(PlatformTask::ReportEnable(!on));
+        }
+        if key == "report_weekly" {
+            let reports = m.platform.snapshot.reports.as_ref();
+            let on = reports.is_some_and(|r| r.weekly);
+            return Effect::Platform(PlatformTask::ReportWeekly(!on));
         }
         if key == "whats_new" {
             return self.open_whats_new(m);
@@ -643,9 +705,20 @@ impl Ui {
             return Effect::Platform(PlatformTask::ReportSave(destination));
         }
         if key == "report_send" {
-            // Every report holds everything: no topic to choose. The page shows
-            // the progress, then the result.
-            return Effect::Platform(PlatformTask::ReportSend);
+            Self::go(m, Screen::ErrorReports, "send");
+            return Effect::None;
+        }
+        if let Some(topic) = key
+            .strip_prefix("report_topic:")
+            .and_then(reborn_core::platform::ReportTopic::from_argument)
+        {
+            // Back to the Error Reports page: it shows the progress, then the result.
+            while !(m.screen == Screen::ErrorReports && m.navigation.filter.is_empty())
+                && !m.navigation.history.is_empty()
+            {
+                Self::back(m);
+            }
+            return Effect::Platform(PlatformTask::ReportSend(topic));
         }
         if let Some(index) = key
             .strip_prefix("eq_band:")
@@ -663,6 +736,9 @@ impl Ui {
                 m.navigation.modal_focus = focus;
             }
             return Effect::None;
+        }
+        if let Some(effect) = self.select_app(m, key).or_else(|| self.select_skin(m, key)) {
+            return effect;
         }
         if let Some(name) = key.strip_prefix("confirm:") {
             if let Some(action) = confirm_action(name) {
@@ -768,6 +844,9 @@ impl Ui {
             }
             return Effect::None;
         }
+        if let Some(effect) = self.select_for_you(m, key) {
+            return effect;
+        }
         if key == "playlists" {
             Self::go(m, Screen::Playlists, "");
             self.playlists.loading = !self.playlists.loaded;
@@ -802,6 +881,11 @@ impl Ui {
             }
             // The picker lists what is installed now (skins arrive over MTP).
             return if screen == Screen::Theme {
+                let chosen = m.settings.theme.clone();
+                let key = format!("theme_set:{chosen}");
+                self.gallery_lead = Some(chosen);
+                let rows = crate::pages::page(self, m, tracks).rows;
+                m.navigation.focus = rows.iter().position(|r| r.key == key).unwrap_or(1);
                 Effect::ScanThemes
             } else {
                 Effect::None
@@ -876,4 +960,9 @@ impl Ui {
         }
         Effect::None
     }
+}
+
+/// The letter a row of Audiobooks, Podcasts or Videos files under (their order is by whole names).
+fn shelf_letter(rows: &[Item], index: usize) -> Option<char> {
+    rows.get(index).map(|r| initial(&r.label, Screen::Folders))
 }

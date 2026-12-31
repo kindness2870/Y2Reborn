@@ -1,4 +1,6 @@
-# Reborn Audiobooks (plan, Beta 8.19+)
+# Reborn Audiobooks
+
+In releases since Beta 8.19. The plan of October 2026 and what was found while building it.
 
 Owner request (2026-10-21): audiobooks as a full feature, a Home entry that can be switched on
 and off, chapters, remembering where the listener stopped, built on Reborn's FFmpeg layer. Y2Player

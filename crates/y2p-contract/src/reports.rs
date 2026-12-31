@@ -40,3 +40,20 @@ pub struct ReportProgress {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bytes_total: Option<u64>,
 }
+
+/// Something went wrong that the owner heard or saw, with what surrounded it: the home writes
+/// the newest one to the session's logs (`incident-last.json`) and the platform's trigger reads it.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Incident {
+    pub schema: u8,
+    pub boot_id: String,
+    /// `audio_dropout` or another trigger of the receiver.
+    pub kind: String,
+    /// How often this kind happened since Reborn started.
+    pub count: u64,
+    /// One line for the report; never a name.
+    pub detail: String,
+    /// Codec, output, signal, buffer, load and the events before it.
+    pub evidence: serde_json::Value,
+}

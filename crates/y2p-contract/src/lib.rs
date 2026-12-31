@@ -1,6 +1,6 @@
 //! Names and shapes of the records the Y2 platform prints and writes (platform_api_version 1), shared by
 //! the platform (Y2Linux `platform/`) and Reborn so the compiler checks both sides
-//! (docs/planning/PLATFORM-RUST-PORT-PLAN.md §4; the inventory is platform/CONTRACT.md).
+//! (docs/design/platform-rust.md; the inventory is platform/CONTRACT.md).
 //!
 //! The canonical copy lives in Y2Linux `platform/crates/y2p-contract`; Y2Reborn carries a copy made by
 //! `release.py sync-contract`, and `release.py build` refuses to build when they differ. Edit it in
@@ -13,6 +13,7 @@
 pub mod lenient;
 pub mod network;
 pub mod power;
+pub mod programs;
 pub mod radio;
 pub mod radiod;
 pub mod reports;
@@ -33,6 +34,8 @@ pub mod schema {
     pub const SLEEP: &str = "org.y2linux.sleep/v1";
     pub const ERROR: &str = "org.y2linux.error/v1";
     pub const CODEC_SETTINGS: &str = "org.y2linux.codec-settings/v1";
+    /// What `y2-platform app …` answers ([`crate::programs`]).
+    pub const PROGRAMS: &str = "org.y2linux.programs/v1";
     /// The USB file-transfer receipt (`usb.py`), read by Reborn after an MTP session.
     pub const USB_TRANSFER: &str = "org.y2linux.usb-transfer/v1";
 }

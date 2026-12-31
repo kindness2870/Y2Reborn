@@ -104,11 +104,12 @@ body:
       label: Error report
       description: |
         If the player starts: Settings → System → Error Reports → **Send Report Now**, then paste the **Install ID**
+        and, if the page shows one, the report's **Code**,
         shown on that page. If it says "Couldn't Start", it saved a report itself: connect it to a computer (it
         still shows up as a USB drive) and attach the file from *Internal Storage* (or *SD Card*) → *Error Reports*
         under "Anything else". Reports hold no song titles, file names, Wi-Fi names or passwords
         ([what is in a report](https://github.com/SchulzCode/Y2Linux/blob/main/docs/ERROR-REPORTS.md)).
-      placeholder: Install ID, "attached", or why not (e.g. only a black screen)
+      placeholder: Install ID and code, "attached", or why not (e.g. only a black screen)
     validations:
       required: true
   - type: textarea

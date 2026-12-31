@@ -55,6 +55,35 @@ pub fn unify_album_artists(tracks: &mut [Track]) {
     }
 }
 
+/// Which songs share their folder with another album's (`Track::shared_folder`). A picture in such a
+/// folder can't be the cover of them all: one `folder.jpg` showed for every song (Y2Reborn #323).
+/// Songs without an album title say nothing about how many albums there are.
+pub fn mark_shared_folders(tracks: &mut [Track]) {
+    let mut folders: HashMap<(&str, Option<&Path>), Option<String>> = HashMap::new();
+    for t in tracks.iter().filter(|t| !t.is_radio()) {
+        let album = fold(&t.album);
+        if album.is_empty() {
+            continue;
+        }
+        // The one album seen so far; None once there is a second.
+        folders
+            .entry((t.source_id.as_str(), t.path.parent()))
+            .and_modify(|seen| {
+                if seen.as_ref() != Some(&album) {
+                    *seen = None;
+                }
+            })
+            .or_insert(Some(album));
+    }
+    let shared: Vec<bool> = tracks
+        .iter()
+        .map(|t| folders.get(&(t.source_id.as_str(), t.path.parent())) == Some(&None))
+        .collect();
+    for (t, shared) in tracks.iter_mut().zip(shared) {
+        t.shared_folder = shared;
+    }
+}
+
 /// The song's first artist, if it names one.
 fn first_artist(t: &Track) -> Option<String> {
     t.artists()
@@ -131,6 +160,25 @@ mod tests {
             online: true,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_folder_of_several_albums_is_shared_and_an_albums_own_is_not() {
+        let mut tracks = [
+            song("Mix", "a", "A", "One", ""),
+            song("Mix", "b", "B", "Two", ""),
+            song("Mix", "c", "C", "", ""),
+            song("Album", "d", "A", "One", ""),
+            song("Album", "e", "A", " one ", ""),
+            song("Album", "f", "A", "", ""),
+        ];
+        mark_shared_folders(&mut tracks);
+        let shared = tracks.each_ref().map(|t| t.shared_folder);
+        assert_eq!(shared, [true, true, true, false, false, false]);
+        // The other album is gone after the next scan.
+        let mut left = [tracks[0].clone()];
+        mark_shared_folders(&mut left);
+        assert!(!left[0].shared_folder);
     }
 
     #[test]

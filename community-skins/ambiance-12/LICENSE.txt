@@ -1,0 +1,8 @@
+Ambiance 12 skin for Y2Reborn.
+
+All images (panel, launcher tiles and icons, window buttons, highlights, bubbles and
+wallpaper) were drawn from scratch with code for this skin (see unix-src/gen_ubuntu.py)
+and are released under CC0 1.0 (public domain). The look is inspired by the Unity-era
+Ubuntu desktop; it contains no Canonical logos, icons, wallpapers or fonts.
+
+Fonts: Open Sans under the SIL Open Font License 1.1, see fonts/OpenSans-OFL.txt.

@@ -305,6 +305,18 @@ impl Runtime {
                         "directory":self.radio_current.as_ref().map(|s| !s.uuid.is_empty())}),
                 );
             }
+            if let Some((StreamState::Reconnecting { attempt }, _)) = reborn_platform::radio::live()
+            {
+                self.log.emit(
+                    Level::Warn,
+                    "radio",
+                    "station_reconnecting",
+                    "The stream broke off",
+                    None,
+                    json!({"attempt":attempt,
+                        "output":super::queue::output_kind(&self.model.output)}),
+                );
+            }
             let position = self.model.queue_position;
             if let Some(track) = self.model.queue.get_mut(position) {
                 track.artist = line.clone();

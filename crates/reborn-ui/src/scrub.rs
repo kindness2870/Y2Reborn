@@ -122,7 +122,7 @@ impl Ui {
         c.text_center(
             240.,
             339.,
-            "Turn to seek  ·  Select to confirm  ·  Back to cancel",
+            "Turn to seek · Select to confirm · Back to cancel",
             Face::R15,
             color::MUTED,
         );

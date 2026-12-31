@@ -28,7 +28,8 @@ TEX = {"Solid": 0, "Mask": 4, "Art": 5, "CollectionArt": 6, "Glyphs": 9}
 
 
 # Mirrors reborn-graphics/src/lib.rs: ART_SIZE, THUMB_SIZE, level_cell and
-# level_source (a picture with its half and quarter copies, gutters replicated).
+# level_source (a picture with its half and quarter copies, gutters replicated,
+# or clear for covers that tilt: thumbnails and the collection's cover).
 ART_SIZE, THUMB_SIZE = 180, 128
 THUMB_CELL_W, THUMB_CELL_H = THUMB_SIZE + 2 + THUMB_SIZE // 2 + 2, THUMB_SIZE + 2
 THUMB_COLUMNS = 2048 // THUMB_CELL_W
@@ -51,8 +52,9 @@ def drawn_edge(q: dict) -> float:
     return max(q["w"], q["h"])
 
 
-def level_block(image: Image.Image, n: int) -> Image.Image:
-    """The picture and its box-filtered copies, each with a replicated gutter."""
+def level_block(image: Image.Image, n: int, clear: bool) -> Image.Image:
+    """The picture and its box-filtered copies, each with a replicated gutter
+    or, if `clear`, the same colours at zero alpha."""
     block = Image.new("RGBA", (n + 2 + n // 2 + 2, n + 2))
     level = image
     for i in range(3):
@@ -65,6 +67,10 @@ def level_block(image: Image.Image, n: int) -> Image.Image:
         padded.paste(level.crop((0, e - 1, e, e)), (1, e + 1))
         padded.paste(padded.crop((1, 0, 2, e + 2)), (0, 0))
         padded.paste(padded.crop((e, 0, e + 1, e + 2)), (e + 1, 0))
+        if clear:
+            alpha = Image.new("L", (e + 2, e + 2), 0)
+            alpha.paste(padded.getchannel("A").crop((1, 1, e + 1, e + 1)), (1, 1))
+            padded.putalpha(alpha)
         block.paste(padded, (x - 1, y - 1))
     return block
 
@@ -80,7 +86,7 @@ def render_native(harness: Path, raster: Rasterizer, quads: list[dict], work: Pa
                 index = len(cells)
                 cells[key] = index
                 path = work / f"thumb-{index}.rgba"
-                path.write_bytes(level_block(raster.cover_for(key, THUMB_SIZE), THUMB_SIZE).tobytes())
+                path.write_bytes(level_block(raster.cover_for(key, THUMB_SIZE), THUMB_SIZE, True).tobytes())
                 lines.append(f"T {index % THUMB_COLUMNS} {index // THUMB_COLUMNS} {path}")
             index = cells[key]
             x, y, w, h = level_source(THUMB_SIZE, drawn_edge(q))
@@ -94,7 +100,7 @@ def render_native(harness: Path, raster: Rasterizer, quads: list[dict], work: Pa
                 src = level_source(ART_SIZE, drawn_edge(q))
             if kind == 5 and not art:
                 path = work / "art.rgba"
-                block = level_block(raster.cover_for(0, ART_SIZE), ART_SIZE)
+                block = level_block(raster.cover_for(0, ART_SIZE), ART_SIZE, False)
                 path.write_bytes(block.tobytes())
                 lines.insert(0, f"A {block.width} {block.height} {path}")
                 art = True
@@ -103,7 +109,7 @@ def render_native(harness: Path, raster: Rasterizer, quads: list[dict], work: Pa
                 glyphs = True
             if kind == 6 and not collection:
                 path = work / "collection.rgba"
-                block = level_block(raster.cover_for(0, ART_SIZE), ART_SIZE)
+                block = level_block(raster.cover_for(0, ART_SIZE), ART_SIZE, True)
                 path.write_bytes(block.tobytes())
                 lines.insert(0, f"C {block.width} {block.height} {path}")
                 collection = True

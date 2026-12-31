@@ -1,7 +1,7 @@
 //! Navigation identities shared by the model and the UI.
 use serde::{Deserialize, Serialize};
 /// Every user-facing route. The tree is documented in
-/// `docs/ui/REBORN-PRODUCT-NAVIGATION-V2.md`; Diagnostics is the only
+/// `docs/ui/REBORN-SETTINGS-MAP.md`; Diagnostics is the only
 /// technical subtree and is reached through Settings → System.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]

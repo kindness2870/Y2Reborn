@@ -22,6 +22,4 @@ WAV/AIFF tags, malformed values and bounded-artwork cases. Regenerate their
 metadata with `python3 tools/build/metadata_fixtures.py`; these fixture writers
 are not production parsers. `tools/build/jpeg_fixture.c` uses direct host FFmpeg
 libraries to generate the 4000×4000 JPEG. Generated metadata/images are CC0;
-the underlying original media keeps the provenance above. The
-[Platform 1.0 media receipt](../../docs/validation/REBORN-PLATFORM-V1-FFMPEG-METADATA.md)
-records tests and reproducible benchmarks.
+the underlying original media keeps the provenance above.

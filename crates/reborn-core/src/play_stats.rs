@@ -53,6 +53,11 @@ impl PlayStats {
     pub fn generation(&self) -> u64 {
         self.generation
     }
+    /// Forgets every play (Clear Listening History).
+    pub fn clear(&mut self) {
+        self.songs.clear();
+        self.generation = self.generation.wrapping_add(1);
+    }
     /// One counted play of `track`.
     pub fn record(&mut self, track: &Track) {
         if !counts(track) {
@@ -103,12 +108,12 @@ impl PlayStats {
     }
 }
 
-/// The songs that arrived last, newest file first (the library's own order among equals).
+/// The songs that arrived last, the latest first (`Track::arrival`; the library's own order among equals).
 pub fn recently_added(tracks: &[Track]) -> Vec<usize> {
     let mut found: Vec<usize> = (0..tracks.len())
         .filter(|&i| tracks[i].is_music())
         .collect();
-    found.sort_by(|&a, &b| tracks[b].mtime.cmp(&tracks[a].mtime).then(b.cmp(&a)));
+    found.sort_by_key(|&i| std::cmp::Reverse((tracks[i].arrival(), i)));
     found.truncate(LIST_LEN);
     found
 }

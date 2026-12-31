@@ -1,7 +1,10 @@
 use crate::prelude::*;
 
 pub type clock_t = c_ulong;
-pub type wchar_t = u32;
+#[cfg(target_arch = "xtensa")]
+pub type wchar_t = u16;
+#[cfg(not(target_arch = "xtensa"))]
+pub type wchar_t = i32;
 
 s! {
     pub struct cmsghdr {
@@ -62,6 +65,9 @@ pub const AF_INET6: c_int = 10;
 
 pub const FIONBIO: c_ulong = 2147772030;
 
+pub const IF_NAMESIZE: size_t = 6;
+pub const IFNAMSIZ: size_t = IF_NAMESIZE;
+
 pub const POLLIN: c_short = 1 << 0;
 pub const POLLRDNORM: c_short = 1 << 1;
 pub const POLLRDBAND: c_short = 1 << 2;
@@ -97,6 +103,19 @@ pub const SIGHUP: c_int = 1;
 pub const SIGQUIT: c_int = 3;
 pub const NSIG: size_t = 32;
 
+pub const SOMAXCONN: c_int = 128;
+
+pub const DT_UNKNOWN: u8 = 0;
+pub const DT_REG: u8 = 1;
+pub const DT_DIR: u8 = 2;
+// Not used by esp-idf, but still defined in headers.
+pub const DT_CHR: u8 = 4;
+pub const DT_BLK: u8 = 6;
+pub const DT_FIFO: u8 = 8;
+pub const DT_LNK: u8 = 10;
+pub const DT_SOCK: u8 = 12;
+pub const DT_WHT: u8 = 14;
+
 extern "C" {
     pub fn pthread_create(
         native: *mut crate::pthread_t,
@@ -107,8 +126,6 @@ extern "C" {
 
     pub fn getrandom(buf: *mut c_void, buflen: size_t, flags: c_uint) -> ssize_t;
 
-    pub fn gethostname(name: *mut c_char, namelen: ssize_t);
-
     #[link_name = "lwip_sendmsg"]
     pub fn sendmsg(s: c_int, msg: *const crate::msghdr, flags: c_int) -> ssize_t;
     #[link_name = "lwip_recvmsg"]
@@ -116,5 +133,3 @@ extern "C" {
 
     pub fn eventfd(initval: c_uint, flags: c_int) -> c_int;
 }
-
-pub use crate::unix::newlib::generic::{dirent, sigset_t, stat};

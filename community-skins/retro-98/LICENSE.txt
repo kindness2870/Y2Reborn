@@ -1,0 +1,11 @@
+Retro 98 skin for Y2Reborn.
+
+Images (title bar, window frames, buttons, checkbox, progress blocks, Start-menu
+banner and desktop/message icons) were drawn from scratch with code for this skin
+(see classic-src/gen_images.py) and are released under CC0 1.0 (public domain).
+The look is inspired by late-1990s desktop styling; it contains no Microsoft
+images, icons, logos or fonts.
+
+Fonts: X11-Regular.ttf and X11-Bold.ttf are the X11 bitmap-style sans fonts also
+used by the y2k skin, redistributed under the Adobe/DEC X11 licence in
+fonts/LICENSE-X11.txt.

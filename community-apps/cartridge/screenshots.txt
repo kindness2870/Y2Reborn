@@ -1,0 +1,10 @@
+wait 700
+shot 1-controls
+hold next
+wait 100
+shot 2-try-a-button
+let next
+menu
+wait 300
+shot 3-your-games
+menu
